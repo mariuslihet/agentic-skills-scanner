@@ -1,0 +1,8 @@
+.deps/
+__pycache__/
+.pytest_cache/
+data/
+development-history-v1/
+.test-runs/
+.venv/
+*.egg-info/

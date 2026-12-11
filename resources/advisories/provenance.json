@@ -1,0 +1,16 @@
+{
+  "purpose": "Authentic advisory records retained for offline validation, not a comprehensive vulnerability feed",
+  "retrieved_date": "2026-12-11",
+  "records": [
+    {
+      "file": "GHSA-8q59-q68h-6hv4.json",
+      "source": "https://raw.githubusercontent.com/github/advisory-database/main/advisories/github-reviewed/2021/03/GHSA-8q59-q68h-6hv4/GHSA-8q59-q68h-6hv4.json",
+      "sha256": "b94edfff8b34d862582c3954f48698d0da9b209f168bab953a12c9ca3f69b20a"
+    },
+    {
+      "file": "GHSA-6757-jp84-gxfx.json",
+      "source": "https://raw.githubusercontent.com/github/advisory-database/main/advisories/github-reviewed/2021/04/GHSA-6757-jp84-gxfx/GHSA-6757-jp84-gxfx.json",
+      "sha256": "1fa638188415d1e4877db5f6b26b42b71dc4be7fcc51bb87afa8e9f88aca6f76"
+    }
+  ]
+}

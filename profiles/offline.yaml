@@ -1,0 +1,10 @@
+version: 1
+name: Offline skill execution boundary
+deny_capabilities:
+  - network
+  - admin
+  - secrets.read
+  - config.write
+  - filesystem.delete
+allow_domains: []
+deny_dynamic_egress: true

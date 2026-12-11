@@ -1,0 +1,73 @@
+{
+  "created": "2026-12-11T09:34:25.833720+00:00",
+  "corpus_root": "C:\\Users\\drago\\.codex\\skills",
+  "metrics": {
+    "scans": 327,
+    "unique_bundles": 327,
+    "categories": {
+      "permission": 361,
+      "data": 336,
+      "network": 979,
+      "instruction": 22,
+      "secret": 15,
+      "command": 118,
+      "dependency": 14,
+      "taint": 34,
+      "obfuscation": 5,
+      "coverage": 1
+    },
+    "severities": {
+      "HIGH": 824,
+      "MEDIUM": 993,
+      "LOW": 9,
+      "CRITICAL": 59
+    },
+    "verdicts": {
+      "QUARANTINE": 184,
+      "ALLOW": 123,
+      "BLOCK": 20
+    },
+    "mean_ms": 702.68
+  },
+  "static_scan_median_ms": 173.18,
+  "static_scan_p95_ms": 878.61,
+  "gpu_reviews": [
+    {
+      "scan_id": "22fbe473-aad9-4bb5-92b7-47f750f6eca7",
+      "digest": "7bcfae1ca6041d426f5be878013e56a063237db0fb0ccd45ff686b8771481123",
+      "prompt_version": "skill-review-v1",
+      "backend": "llama-cuda",
+      "manifest": "D:\\PROIECTE\\agentic-skills-scanner\\models\\local-gpu.json",
+      "model_id": "Qwen2.5-7B-Instruct-Q4_K_M",
+      "weights": {
+        "D:\\PROIECTE\\ai-agent-runtime-guard\\models\\weights\\qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf": "dfce12e3862a5283ccfb88221b48480e58745165de856439950d0f22590580db",
+        "D:\\PROIECTE\\ai-agent-runtime-guard\\models\\weights\\qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf": "539cf93f78e887edea1c04e2d7d8cdaca9d01dae9c9025bcb8accbe29df3d72a"
+      },
+      "runtime_digest": "4fcb6ab152a7c2e6769d40d0b28017f99883cb1b72669cc646b4ca95f53d3f58",
+      "runtime_log": "C:\\Users\\drago\\AppData\\Local\\Temp\\skill-scanner-cuda-k42112cw.log",
+      "gpu_evidence": "offloaded 29/29 layers to GPU",
+      "gpu_layers": 29,
+      "device": "NVIDIA GeForce RTX 2070",
+      "reason": "The provided skill description is clear and does not indicate any malicious intent or covert exfiltration. The workflow is designed for evidence-first terminal execution and does not suggest any instruction hijacking or broader capabilities than stated. The permissions and findings are also empty, indicating no untrusted data or undeclared permissions.",
+      "verdict": "ALLOW",
+      "status": "completed",
+      "inference_ms": 2669.12,
+      "duration_ms": 77113.37,
+      "usage": {
+        "completion_tokens": 76,
+        "prompt_tokens": 870,
+        "total_tokens": 946,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    }
+  ],
+  "audit": {
+    "valid": true,
+    "entries": 327,
+    "head": "f04bcf70ec4d5b3f2c266caca624d6d87b9667ce89fe6d51c0b65c5bee60432c"
+  },
+  "ground_truth_labels": "Unavailable; detection rate and false-positive rate are not claimed",
+  "notes": "Each discovered installed bundle scanned once. All records measured from disk. GPU review is fresh local inference."
+}

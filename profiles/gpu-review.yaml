@@ -1,0 +1,3 @@
+version: 1
+name: Verified local GPU review required
+require_gpu_review: true
