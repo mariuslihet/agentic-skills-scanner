@@ -51,7 +51,11 @@ class Store:
             os.close(fd)
             lock.unlink()
 
-    def verify(self):
+    def verify(self, *, retained_head=None):
+        if retained_head is not None and (
+            len(retained_head) != 64 or any(c not in "0123456789abcdef" for c in retained_head)
+        ):
+            raise ValueError("Retained audit head must be a lowercase SHA-256 digest")
         with self.connect() as c:
             rows = [dict(r) for r in c.execute("SELECT * FROM events ORDER BY seq")]
             scans = {r["id"]: r["report"] for r in c.execute("SELECT id,report FROM scans")}
@@ -60,6 +64,7 @@ class Store:
         lines = self.audit.read_bytes().splitlines() if self.audit.exists() else []
         if len(lines) != len(rows): raise ValueError("Audit record count differs from SQLite")
         prev = "0" * 64
+        retained_entry = None
         for i, (row, line) in enumerate(zip(rows, lines), 1):
             event = json.loads(line)
             payload = json.loads(row["payload"])
@@ -79,8 +84,16 @@ class Store:
             if row["seq"] != i or row["previous"] != prev or row["hash"] != expected or event != {"seq": i, "previous": prev, "payload": payload, "hash": expected}:
                 raise ValueError("Audit chain integrity failure at entry " + str(i))
             prev = expected
+            if expected == retained_head:
+                retained_entry = i
         if scans or waivers or advisories: raise ValueError("Database contains unaudited assessments, waivers or advisories")
-        return {"valid": True, "entries": len(rows), "head": prev}
+        result = {"valid": True, "entries": len(rows), "head": prev}
+        if retained_head is not None:
+            if retained_entry is None:
+                raise ValueError("Retained checkpoint is absent from the verified audit chain")
+            result.update(retained_head=retained_head, retained_entry=retained_entry,
+                          entries_since_checkpoint=len(rows) - retained_entry)
+        return result
 
     def event(self, kind, data, mutate=None):
         with self.locked():

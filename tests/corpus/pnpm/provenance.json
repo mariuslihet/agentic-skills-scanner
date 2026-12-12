@@ -1,0 +1,9 @@
+{
+  "commit": "1b03b94d0f3f7d7823c2e01050d5451fc52cde6f",
+  "files": {
+    "LICENSE.md": "dc6d4961d8b6ee747231582ae9c53ce1d66bf76bc9f5a28f554c0e97210953bf",
+    "pnpm-lock.yaml": "3a8c83e59cac70073532a1a36a26d3ba378ae3ef198f4e8632cfd1dbb99c3f9a",
+    "package.json": "6101d89519051b236022159044f2f9c2d1881d0d2cbe88b48e76e6f0e1e164fe"
+  },
+  "repository": "https://github.com/antfu-collective/structured-clone-es"
+}

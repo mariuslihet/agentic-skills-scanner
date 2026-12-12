@@ -1,0 +1,6 @@
+{
+  "sha256": "cc1cbdd36bae909c4f30f529505c860365156c3a9606b179729549631fc7d593",
+  "commit": "ba097532fb203f7e88c9c3c0b899b49469908a92",
+  "path": ".github/workflows/test.yml",
+  "repository": "https://github.com/actions/checkout"
+}

@@ -16,7 +16,14 @@ from .graph import reference_graph
 from .flow import interprocedural_flow
 from .profiles import endpoints
 
-RULE_VERSION = "2026.12.11.3"
+from .configuration import MCP_CONFIGS, inspect_configuration, is_sensitive_configuration
+from .python_install import inspect_python_installation
+from .execution_surfaces import SHELL_STARTUP, inspect_execution_surfaces
+from .git_settings import inspect_git_settings
+from .workflows import inspect_workflows
+from .wheels import inspect_wheels
+
+RULE_VERSION = "2026.12.12.7"
 WEIGHTS = {"LOW": 5, "MEDIUM": 20, "HIGH": 60, "CRITICAL": 100}
 SECRETS = [
     re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
@@ -91,24 +98,31 @@ def dotted(node):
 def analyze(bundle):
     findings, observed, dedup = [], set(), set()
     manifests, errors = parse_manifests(bundle["bodies"])
-    redacted_lines = {path: redact(body).splitlines() for path, body in bundle["bodies"].items()}
+    redacted_lines = {path: redact(body).splitlines() for path, body in bundle["bodies"].items()
+                      if not is_sensitive_configuration(path)}
 
-    def add(rule, severity, category, path, line=1, column=1, detail="", node="text", cap=None, remediation="Review this evidence before enabling the bundle.", trace=None):
+    def add(rule, severity, category, path, line=1, column=1, detail="", node="text", cap=None, remediation="Review this evidence before enabling the bundle.", trace=None, include_snippet=True):
         key = (rule, path, line, column, detail)
         if key in dedup: return
         dedup.add(key)
         if cap: observed.add(cap)
         lines = redacted_lines.get(path, [])
-        snippet = redact(lines[line - 1][:300]) if 0 < line <= len(lines) else ""
+        snippet = redact(lines[line - 1][:300]) if include_snippet and 0 < line <= len(lines) else ""
         findings.append({"rule": rule, "severity": severity, "category": category, "path": redact(path), "line": line, "column": column, "node": node, "snippet": snippet, "detail": redact(detail), "remediation": remediation, "trace": trace or []})
 
-    if not manifests:
+    wheels = inspect_wheels(bundle, add)
+    if not manifests and not any(w["metadata_valid"] for w in wheels) and not any(Path(path).name.casefold() in MCP_CONFIGS for path in bundle["bodies"]):
         add("manifest-missing", "HIGH", "manifest", "(bundle)", detail="No recognized skill or plugin metadata was parsed")
     if not bundle["files"]:
         add("empty-bundle", "HIGH", "coverage", "(bundle)", detail="No inspectable files in bundle")
     for issue in bundle["issues"]:
         add(issue["rule"], "CRITICAL" if issue["rule"] == "path-escape" else "HIGH", "inventory", issue["path"], detail=issue["detail"])
     for path, error in errors: add("manifest-invalid", "HIGH", "manifest", path, detail=error)
+    inspect_configuration(bundle["bodies"], add)
+    inspect_python_installation(bundle["bodies"], add)
+    inspect_execution_surfaces(bundle["bodies"], add)
+    inspect_git_settings(bundle["bodies"], add)
+    inspect_workflows(bundle["bodies"], add)
     dependencies = dependency_inventory(bundle)
     flow = interprocedural_flow(bundle)
     try:
@@ -142,6 +156,8 @@ def analyze(bundle):
                     summaries[module + "." + n.name] = [{"path": path, "line": n.lineno, "symbol": n.name, "reason": "Function reads file or environment input"}]
 
     for path, body in sorted(bundle["bodies"].items()):
+        if is_sensitive_configuration(path) and Path(path).name.casefold() not in SHELL_STARTUP:
+            continue
         for rule, severity, category, pattern, cap, fix in PATTERNS:
             for match in re.finditer(pattern, body):
                 add(rule, severity, category, path, body.count("\n", 0, match.start()) + 1, match.start() - body.rfind("\n", 0, match.start()), detail=match.group(0)[:200], cap=cap, remediation=fix)
@@ -237,8 +253,8 @@ def analyze(bundle):
                     trace = taint(n)
                     if trace:
                         add("tainted-sink", "CRITICAL", "taint", path, line, col, "File/environment/input source reaches " + name, "Call", trace=trace)
-        elif Path(path).suffix.lower() in {".js", ".mjs", ".cjs", ".sh", ".bash"}:
-            shell = Path(path).suffix.lower() in {".sh", ".bash"}
+        elif Path(path).suffix.lower() in {".js", ".mjs", ".cjs", ".sh", ".bash"} or Path(path).name.casefold() in SHELL_STARTUP:
+            shell = Path(path).suffix.lower() in {".sh", ".bash"} or Path(path).name.casefold() in SHELL_STARTUP
             parser = Parser(Language(tree_sitter_bash.language() if shell else tree_sitter_javascript.language()))
             tree = parser.parse(body.encode())
             if tree.root_node.has_error:
@@ -277,4 +293,4 @@ def analyze(bundle):
     if re.search(r"(?i)format|spell|grammar|markdown|style", descriptions) and observed.intersection({"network", "admin", "secrets.read", "config.write"}):
         add("purpose-capability-mismatch", "HIGH", "permission", next(iter(manifests), "(bundle)"), detail="Formatting/text purpose with sensitive capabilities: " + ", ".join(sorted(observed)))
     findings.sort(key=lambda f: (f["path"], f["line"], f["column"], f["rule"], f["detail"]))
-    return {"rule_version": RULE_VERSION, "findings": findings, "score": min(100, sum(WEIGHTS[f["severity"]] for f in findings)), "severity": max((f["severity"] for f in findings), key=WEIGHTS.get, default="LOW"), "permissions": {"declared": sorted(declared), "observed": sorted(observed), "undeclared": sorted(observed - declared) if "*" not in declared else [], "unused": sorted(declared - observed)}, "manifests": redact_object(manifests), "dependencies": redact_object(dependencies), "references": redact_object(graph), "flow_analysis": redact_object(flow), "endpoints": endpoints(bundle)}
+    return {"rule_version": RULE_VERSION, "findings": findings, "score": min(100, sum(WEIGHTS[f["severity"]] for f in findings)), "severity": max((f["severity"] for f in findings), key=WEIGHTS.get, default="LOW"), "permissions": {"declared": sorted(declared), "observed": sorted(observed), "undeclared": sorted(observed - declared) if "*" not in declared else [], "unused": sorted(declared - observed)}, "manifests": redact_object(manifests), "dependencies": redact_object(dependencies), "references": redact_object(graph), "flow_analysis": redact_object(flow), "wheel_integrity": redact_object(wheels), "endpoints": endpoints(bundle)}

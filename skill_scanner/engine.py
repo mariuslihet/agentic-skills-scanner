@@ -23,6 +23,15 @@ from . import __version__
 RANK = {"ALLOW": 0, "QUARANTINE": 1, "BLOCK": 2}
 DEFAULT_POLICY = {"CRITICAL": "BLOCK", "HIGH": "QUARANTINE", "MEDIUM": "QUARANTINE", "LOW": "ALLOW"}
 NON_WAIVABLE = {"path-escape", "inspection-limit", "parse-error", "unsupported-encoding", "manifest-invalid", "manifest-missing", "empty-bundle", "special-file", "archive-unreadable", "dependency-parse-error", "lock-format-unsupported", "dependency-unresolved", "lock-package-missing", "reference-path-escape", "reference-parse-error", "entrypoint-invalid", "entrypoint-missing", "reference-missing", "flow-analysis-limit"}
+NON_WAIVABLE.add("mcp-config-invalid")
+NON_WAIVABLE.add("workflow-config-invalid")
+NON_WAIVABLE.update({"pnpm-feature-uninspected", "pnpm-importer-path-escape"})
+NON_WAIVABLE.update({"wheel-metadata-invalid", "wheel-record-invalid", "wheel-record-path-escape",
+                    "wheel-record-unsupported-hash", "wheel-record-missing-file", "wheel-record-unlisted",
+                    "wheel-record-mismatch"})
+NON_WAIVABLE.add("package-execution-config-invalid")
+NON_WAIVABLE.update({"git-config-uninspected", "git-submodule-path-escape", "git-config-include"})
+NON_WAIVABLE.update({"python-install-config-invalid", "python-build-path-escape"})
 
 
 def _implementation_fingerprint():
@@ -39,6 +48,8 @@ def scanner_fingerprint():
     if current != _LOADED_FINGERPRINT:
         raise ValueError("Scanner files changed while this process was running; restart before assessment or approval")
     return current
+
+
 
 
 def load_policy(path=None):

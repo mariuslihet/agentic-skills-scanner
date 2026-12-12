@@ -3,9 +3,11 @@ import hashlib
 import io
 import json
 import os
+import re
 import stat
 import tarfile
 import tomllib
+import unicodedata
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -65,6 +67,44 @@ def unsafe_member(name):
     return name.startswith("/") or ":" in name or ".." in PurePosixPath(name).parts
 
 
+_DEVICE_NAME = re.compile(r"(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])", re.IGNORECASE)
+
+
+class ArchivePaths:
+    """Track portable archive names, including implicit parent directories."""
+
+    def __init__(self):
+        self.names = {}
+        self.explicit = set()
+
+    def accepts(self, name, directory):
+        if unsafe_member(name):
+            return False
+        if directory and name in {".", "./"}:
+            return True
+        name = name.removeprefix("./")
+        parts = name.removesuffix("/").split("/")
+        if any(not part or part == "." or part.endswith((".", " "))
+               or _DEVICE_NAME.fullmatch(part.split(".")[0].rstrip())
+               or any(ord(char) < 32 or char in '<>"|?*' for char in part)
+               for part in parts):
+            return False
+        entries = []
+        for index in range(1, len(parts) + 1):
+            spelling = "/".join(parts[:index])
+            key = unicodedata.normalize("NFC", spelling.casefold())
+            is_directory = index < len(parts) or directory
+            known = self.names.get(key)
+            if known is not None and known != (spelling, is_directory):
+                return False
+            entries.append((key, (spelling, is_directory)))
+        if key in self.explicit:
+            return False
+        self.explicit.add(key)
+        self.names.update(entries)
+        return True
+
+
 def discover(root):
     root = Path(root).resolve(strict=True)
     results = []
@@ -93,19 +133,18 @@ def inventory(target):
         try:
             if zipfile.is_zipfile(source):
                 with zipfile.ZipFile(source) as archive:
-                    seen = set()
+                    seen = ArchivePaths()
                     for m in archive.infolist():
                         members_seen += 1
                         if members_seen > MAX_FILES:
                             issue("inspection-limit", prefix or root.name, "Too many aggregate archive members")
                             break
-                        if m.is_dir(): continue
                         name = m.filename.replace("\\", "/")
                         virtual = prefix + name
-                        if unsafe_member(name) or stat.S_ISLNK(m.external_attr >> 16) or name.casefold() in seen:
-                            issue("path-escape", virtual, "Unsafe, linked, or duplicate archive member rejected")
+                        if stat.S_ISLNK(m.external_attr >> 16) or not seen.accepts(name, m.is_dir()):
+                            issue("path-escape", virtual, "Unsafe, linked, nonportable, or colliding archive member rejected")
                             continue
-                        seen.add(name.casefold())
+                        if m.is_dir(): continue
                         if m.flag_bits & 1:
                             issue("archive-unreadable", virtual, "Encrypted member cannot be inspected")
                             continue
@@ -115,7 +154,7 @@ def inventory(target):
                 # Streaming iteration prevents eager expansion of the member table.
                 kwargs = {"fileobj": source} if hasattr(source, "read") else {"name": str(source)}
                 with tarfile.open(mode="r|*", **kwargs) as archive:
-                    seen = set()
+                    seen = ArchivePaths()
                     for m in archive:
                         members_seen += 1
                         if members_seen > MAX_FILES:
@@ -127,11 +166,10 @@ def inventory(target):
                         if m.size > MAX_FILE or total + m.size > MAX_TOTAL:
                             issue("inspection-limit", virtual, "Archive member exceeds bounded inspection limits")
                             break
-                        if m.isdir(): continue
-                        if unsafe_member(name) or not m.isfile() or name.casefold() in seen:
-                            issue("path-escape", virtual, "Unsafe, linked, or duplicate archive member rejected")
+                        if not (m.isfile() or m.isdir()) or not seen.accepts(name, m.isdir()):
+                            issue("path-escape", virtual, "Unsafe, linked, nonportable, or colliding archive member rejected")
                             continue
-                        seen.add(name.casefold())
+                        if m.isdir(): continue
                         add(virtual, m.size, lambda m=m: archive.extractfile(m).read(MAX_FILE + 1), depth)
         except (zipfile.BadZipFile, tarfile.TarError, EOFError, RuntimeError, OSError, ValueError):
             issue("archive-unreadable", prefix or root.name, "Archive is corrupted, unsupported, or unreadable; inspection incomplete")
@@ -159,7 +197,7 @@ def inventory(target):
             kind = "executable"
         elif b"\x00" in data[:8192]:
             kind = "binary"
-        files.append({"path": name, "size": size, "sha256": hashlib.sha256(data).hexdigest(), "blake3": blake3.blake3(data).hexdigest(), "kind": kind})
+        files.append({"path": name, "size": size, "sha256": hashlib.sha256(data).hexdigest(), "sha384": hashlib.sha384(data).hexdigest(), "sha512": hashlib.sha512(data).hexdigest(), "blake3": blake3.blake3(data).hexdigest(), "kind": kind})
         if kind == "archive":
             issue("nested-archive", name, "Nested archive inspected in memory; no filesystem extraction")
             inspect_archive(io.BytesIO(data), prefix=name + "!/", depth=depth + 1)
@@ -172,7 +210,10 @@ def inventory(target):
                 issue("unsupported-encoding", name, "Text is not valid UTF-8; inspection incomplete")
 
     if root.is_dir():
-        for current, dirs, names in os.walk(root, followlinks=False):
+        def walk_error(error):
+            raise error
+
+        for current, dirs, names in os.walk(root, followlinks=False, onerror=walk_error):
             for name in sorted(dirs + names):
                 p = Path(current) / name
                 rel = p.relative_to(root).as_posix()

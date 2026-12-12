@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 
 from .analysis import redact, redact_object
+from .configuration import is_sensitive_configuration
 from .inventory import canonical, sha256_file
 
 PROMPT_VERSION = "skill-review-v1"
@@ -93,7 +94,9 @@ class GPUReviewer:
             timer = None
             try:
                 if self.process is None or self.process.poll() is not None: self.start()
-                docs = {p: text for p, text in bundle["bodies"].items() if Path(p).suffix.lower() in {".md", ".yaml", ".yml", ".json", ".toml"}}
+                docs = {p: text for p, text in bundle["bodies"].items()
+                        if Path(p).suffix.lower() in {".md", ".yaml", ".yml", ".json", ".toml"}
+                        and not is_sensitive_configuration(p)}
                 content = json.dumps(redact_object({"documents": docs, "permissions": assessment["permissions"], "findings": assessment["findings"]}), ensure_ascii=True)
                 if len(content) > 11000:
                     raise ValueError("Semantic input exceeds context bound; no partial review accepted")

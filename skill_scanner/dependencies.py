@@ -6,6 +6,7 @@ from pathlib import PurePosixPath
 from urllib.parse import quote
 
 from .inventory import json_pairs
+from .pnpm import inspect_pnpm
 
 
 def dependency_inventory(bundle):
@@ -106,12 +107,15 @@ def dependency_inventory(bundle):
                         for name in manifest.get(section, {}):
                             if "node_modules/" + name not in lock["packages"]:
                                 finding("lock-package-missing", path, "Root dependency has no locked package entry: " + name)
-            elif filename in {"yarn.lock", "pnpm-lock.yaml"}:
+            elif filename == "pnpm-lock.yaml":
+                if not inspect_pnpm(bundle, path, add, finding):
+                    errors.append({"path": path, "error": "InvalidPnpmLockfile"})
+            elif filename == "yarn.lock":
                 finding("lock-format-unsupported", path, "Lockfile format is recognized but not parsed; dependency coverage incomplete")
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             errors.append({"path": path, "error": type(exc).__name__})
             finding("dependency-parse-error", path, "Dependency metadata cannot be completely inspected: " + type(exc).__name__)
-    return {"components": sorted(components.values(), key=lambda c: (c["ecosystem"], c["name"], c["version"] or "", c["resolved"])), "findings": findings, "errors": errors, "complete": not errors and not any(f["rule"] in {"lock-format-unsupported", "dependency-unresolved", "lock-package-missing"} for f in findings)}
+    return {"components": sorted(components.values(), key=lambda c: (c["ecosystem"], c["name"], c["version"] or "", c["resolved"])), "findings": findings, "errors": errors, "complete": not errors and not any(f["rule"] in {"lock-format-unsupported", "dependency-unresolved", "lock-package-missing", "dependency-parse-error", "pnpm-feature-uninspected", "pnpm-importer-path-escape"} for f in findings)}
 
 
 def cyclone_dx(report):

@@ -5,7 +5,7 @@ import os
 import zipfile
 from pathlib import Path
 
-from .engine import compare, scan, stage
+from .engine import RANK, compare, scan, stage
 from .gpu import GPUReviewer
 from .inventory import discover
 from .store import Store
@@ -30,6 +30,9 @@ def parser():
         s.add_argument("--signature")
         s.add_argument("--public-key")
         s.add_argument("--key-pin", help="Independently trusted SHA-256 of raw Ed25519 public key")
+        if name == "corpus":
+            s.add_argument("--fail-on", choices=("QUARANTINE", "BLOCK"),
+                           help="Fail CI when this run reaches the specified verdict or discovers no bundles")
         if name == "upgrade-gate": s.add_argument("--baseline", required=True, help="Audited baseline scan UUID")
         if name in {"gate", "upgrade-gate"}:
             s.add_argument("--quarantine", default=str(ROOT / "data" / "quarantine"))
@@ -37,7 +40,13 @@ def parser():
     s = sub.add_parser("discover"); s.add_argument("path")
     sub.add_parser("history")
     sub.add_parser("metrics")
-    sub.add_parser("verify-audit")
+    s = sub.add_parser("verify-audit")
+    s.add_argument("--retained-head", help="Require a previously retained audit checkpoint in the verified chain")
+    s = sub.add_parser("check-drift", help="Compare current files to an audited assessment")
+    s.add_argument("id", help="Baseline scan UUID")
+    s.add_argument("--path", help="Inspect another copy instead of the original source path")
+    s = sub.add_parser("verify-snapshot", help="Check an installed or quarantined copy against its staging event")
+    s.add_argument("path", help="Staging directory containing the payload and assessment.json")
     s = sub.add_parser("show"); s.add_argument("id")
     s = sub.add_parser("diff"); s.add_argument("before"); s.add_argument("after")
     s = sub.add_parser("waive")
@@ -110,7 +119,13 @@ def main(argv=None):
         if args.command == "discover": result = discover(args.path)
         elif args.command == "history": result = store.list()
         elif args.command == "metrics": result = store.metrics()
-        elif args.command == "verify-audit": result = store.verify()
+        elif args.command == "verify-audit": result = store.verify(retained_head=args.retained_head)
+        elif args.command in {"check-drift", "verify-snapshot"}:
+            from .integrity import check_drift, verify_snapshot
+            result = (check_drift(store, args.id, args.path) if args.command == "check-drift"
+                      else verify_snapshot(store, args.path))
+            print(json.dumps(result, indent=2, ensure_ascii=True))
+            return 0 if result["matches"] else 3
         elif args.command == "show": result = store.get(args.id)
         elif args.command == "diff": result = compare(store.get(args.before), store.get(args.after))
         elif args.command == "waive": result = store.waive(args.digest, args.rule, args.expires, args.justification)
@@ -165,7 +180,21 @@ def main(argv=None):
                 reports.append(report)
                 if args.command == "corpus":
                     print(json.dumps({"path": target, "id": report["id"], "verdict": report["verdict"], "findings": len(report["findings"])}), file=sys.stderr)
-            if args.command == "corpus": result = {"scans": len(reports), "metrics": store.metrics()}
+            if args.command == "corpus":
+                verdicts = {verdict: 0 for verdict in RANK}
+                for report in reports:
+                    verdicts[report["verdict"]] += 1
+                result = {"scans": len(reports), "run_verdicts": verdicts, "metrics": store.metrics()}
+                if args.fail_on:
+                    worst = max((report["verdict"] for report in reports), default=None, key=RANK.get)
+                    result["threshold"] = args.fail_on
+                    result["worst_verdict"] = worst
+                    print(json.dumps(result, indent=2, ensure_ascii=True))
+                    if worst is None:
+                        return 3
+                    if RANK[worst] >= RANK[args.fail_on]:
+                        return 2 if worst == "QUARANTINE" else 3
+                    return 0
             else:
                 result = reports[0]
                 if args.command == "upgrade-gate":
