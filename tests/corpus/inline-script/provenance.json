@@ -1,0 +1,22 @@
+{
+  "scripts": [
+    {
+      "path": "scripts/assemble-release-artifacts.py",
+      "sha256": "5c85692ec3ae0645e4d468f75b2a72ff6adc6f61374934bde1aca5263b7448d3",
+      "file": "assemble-release-artifacts.py"
+    },
+    {
+      "path": "scripts/check-trampoline-version-consistency.py",
+      "sha256": "29e5fca6ffdda841f8f12b124a65fed992b1a593523261062ff7c62230b405bf",
+      "file": "check-trampoline-version-consistency.py"
+    },
+    {
+      "file": "create-python-mirror.py",
+      "sha256": "a1385a3cb6c792264a327312d2c8ac9601d4f6cc66f933c72a6fbef20cca9af8",
+      "path": "scripts/create-python-mirror.py"
+    }
+  ],
+  "commit": "4beab086383cda16c11141168a697f9ef11197db",
+  "repository": "https://github.com/astral-sh/uv",
+  "license_sha256": "1cc45f0d9906624c92d834f7890c75f1f6fc6e5216743a8a26cb089dd0ca72b3"
+}

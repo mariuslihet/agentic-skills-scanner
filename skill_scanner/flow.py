@@ -19,7 +19,7 @@ def interprocedural_flow(bundle):
         return {"complete": False, "functions": len(functions), "flows": [], "findings": [{"rule": "flow-analysis-limit", "path": path, "line": 1, "severity": "HIGH", "detail": detail}]}
 
     for path, body in sorted(bundle["bodies"].items()):
-        if PurePosixPath(path).suffix != ".py": continue
+        if PurePosixPath(path).suffix not in {".py", ".pyw"}: continue
         try: tree = ast.parse(body)
         except SyntaxError: continue
         for _ in ast.walk(tree):
@@ -27,7 +27,7 @@ def interprocedural_flow(bundle):
             if nodes_seen > MAX_NODES: return limit(path, "Python summary analysis exceeded its aggregate AST node budget")
         prefix, rel = (path.rsplit("!/", 1) if "!/" in path else ("", path))
         prefix = prefix + "!/" if prefix else ""
-        module = prefix + rel.removesuffix(".py").replace("/", ".").removesuffix(".__init__")
+        module = prefix + (rel[:-4] + ".__pyw__" if rel.endswith(".pyw") else rel.removesuffix(".py")).replace("/", ".").removesuffix(".__init__")
         aliases = {}
         for n in tree.body:
             if isinstance(n, ast.Import):

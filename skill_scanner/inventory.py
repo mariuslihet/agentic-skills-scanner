@@ -122,6 +122,7 @@ def inventory(target):
         raise ValueError("Bundle root cannot be a symlink or reparse point")
     root = original.resolve(strict=True)
     files, issues, bodies = [], [], {}
+    container = None
     seen_files = set()
     total, members_seen = 0, 0
 
@@ -231,14 +232,22 @@ def inventory(target):
                 add(p.relative_to(root).as_posix(), p.stat().st_size, p.read_bytes)
             dirs.sort()
     elif zipfile.is_zipfile(root) or tarfile.is_tarfile(root):
-        if root.stat().st_size > MAX_TOTAL:
+        # Inspect and hash the same immutable compressed bytes, including standalone wheels.
+        with root.open("rb") as stream:
+            compressed = stream.read(MAX_TOTAL + 1)
+        if len(compressed) > MAX_TOTAL:
             issue("inspection-limit", root.name, "Container exceeds bounded compressed input limit")
-        else: inspect_archive(root)
+        else:
+            container = {"path": root.name, "size": len(compressed),
+                         "sha256": hashlib.sha256(compressed).hexdigest(),
+                         "sha384": hashlib.sha384(compressed).hexdigest(),
+                         "sha512": hashlib.sha512(compressed).hexdigest()}
+            inspect_archive(io.BytesIO(compressed))
     else:
         raise ValueError("Expected a skill directory, ZIP, or TAR archive")
     files.sort(key=lambda f: f["path"])
     material = canonical({"files": files, "issues": sorted(issues, key=lambda x: (x["path"], x["rule"]))})
-    return {"root": str(root), "files": files, "issues": issues, "bodies": bodies, "sha256": hashlib.sha256(material).hexdigest(), "blake3": blake3.blake3(material).hexdigest()}
+    return {"root": str(root), "files": files, "issues": issues, "bodies": bodies, "container": container, "sha256": hashlib.sha256(material).hexdigest(), "blake3": blake3.blake3(material).hexdigest()}
 
 
 def parse_manifests(bodies):

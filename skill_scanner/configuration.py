@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from .inventory import json_pairs
 from .execution_surfaces import environment_file
 from .git_settings import git_settings_file
+from .compose import compose_name
 
 
 MCP_CONFIGS = {".mcp.json", "mcp.json", "mcp_config.json", "claude_desktop_config.json"}
@@ -15,7 +16,7 @@ MCP_CONFIGS = {".mcp.json", "mcp.json", "mcp_config.json", "claude_desktop_confi
 
 def is_sensitive_configuration(path):
     return (PurePosixPath(path).name.casefold() in MCP_CONFIGS | {".npmrc", "pip.conf", "pip.ini"}
-            or environment_file(path) or git_settings_file(path))
+            or environment_file(path) or git_settings_file(path) or compose_name(path))
 
 
 def inspect_configuration(bodies, add):

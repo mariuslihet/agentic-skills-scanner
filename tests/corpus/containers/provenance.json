@@ -1,0 +1,20 @@
+[
+  {
+    "commit": "152874b138f0b1c4699fbdcb52b174608cfbfff5",
+    "sha256": "70be02ef4e0ddfaa03548e710c5c0ee4d3295b08f813cbe165cdd8b07bb690c5",
+    "path": "3.13/slim-bookworm/Dockerfile",
+    "license_file": "Dockerfile.python.LICENSE",
+    "file": "Dockerfile.python",
+    "repository": "https://github.com/docker-library/python",
+    "license_sha256": "0a3ffdfc4f368b76ae1140b5fbe2f2f69ee76ee00a3024e8a09ca9b2e265186f"
+  },
+  {
+    "commit": "257be695f5b6cdb88fddf3c3ad13cada6c53df15",
+    "sha256": "041327c1bbe4cdac338e6fc4be4fa065cd0b9182cf37f929f2239aed0346b2f8",
+    "path": "docker/docker-compose.yml",
+    "license_file": "compose.immich.yaml.LICENSE",
+    "file": "compose.immich.yaml",
+    "repository": "https://github.com/immich-app/immich",
+    "license_sha256": "a3bad629f67f442b23b5224419e49edafc32e6b9c876b89464f7aafe6091ccde"
+  }
+]

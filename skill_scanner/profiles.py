@@ -11,7 +11,7 @@ import yaml
 from .inventory import ManifestLoader, canonical, json_pairs
 
 LIST_FIELDS = {"deny_capabilities", "allow_domains", "deny_domains", "deny_paths", "deny_rules", "deny_dependencies", "trusted_signers"}
-BOOL_FIELDS = {"require_gpu_review", "deny_dynamic_egress", "require_signature", "require_advisory_check"}
+BOOL_FIELDS = {"require_gpu_review", "deny_dynamic_egress", "require_signature", "require_advisory_check", "require_local_artifacts"}
 
 
 def load_profile(path):

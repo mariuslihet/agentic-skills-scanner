@@ -17,6 +17,11 @@ import yaml
 from .analysis import analyze, redact, redact_object, WEIGHTS
 from .profiles import load_profile, profile_findings
 from .inventory import inventory, canonical, sha256_file
+from .requirements import BLOCKING_REQUIREMENTS_RULES
+from .artifacts import ARTIFACT_BLOCKS
+from .dockerfiles import DOCKER_BLOCKS
+from .compose import COMPOSE_BLOCKS
+from .inline_scripts import INLINE_BLOCKS
 from .store import utcnow
 from . import __version__
 
@@ -25,6 +30,11 @@ DEFAULT_POLICY = {"CRITICAL": "BLOCK", "HIGH": "QUARANTINE", "MEDIUM": "QUARANTI
 NON_WAIVABLE = {"path-escape", "inspection-limit", "parse-error", "unsupported-encoding", "manifest-invalid", "manifest-missing", "empty-bundle", "special-file", "archive-unreadable", "dependency-parse-error", "lock-format-unsupported", "dependency-unresolved", "lock-package-missing", "reference-path-escape", "reference-parse-error", "entrypoint-invalid", "entrypoint-missing", "reference-missing", "flow-analysis-limit"}
 NON_WAIVABLE.add("mcp-config-invalid")
 NON_WAIVABLE.add("workflow-config-invalid")
+NON_WAIVABLE.add("wheel-entrypoint-invalid")
+NON_WAIVABLE.update(BLOCKING_REQUIREMENTS_RULES)
+NON_WAIVABLE.update(ARTIFACT_BLOCKS)
+NON_WAIVABLE.update(DOCKER_BLOCKS | COMPOSE_BLOCKS)
+NON_WAIVABLE.update(INLINE_BLOCKS)
 NON_WAIVABLE.update({"pnpm-feature-uninspected", "pnpm-importer-path-escape"})
 NON_WAIVABLE.update({"wheel-metadata-invalid", "wheel-record-invalid", "wheel-record-path-escape",
                     "wheel-record-unsupported-hash", "wheel-record-missing-file", "wheel-record-unlisted",
@@ -62,12 +72,13 @@ def load_policy(path=None):
     return policy
 
 
-def scan(target, store, reviewer=None, policy=None, rules_only=False, profile=None, advisories=False, signature=None, public_key=None, key_pin=None):
+def scan(target, store, reviewer=None, policy=None, rules_only=False, profile=None, advisories=False, signature=None, public_key=None, key_pin=None, require_local_artifacts=False):
     started = time.perf_counter()
     policy = load_policy(policy)
     bundle = inventory(target)
-    assessment = analyze(bundle)
     profile = load_profile(profile) if profile else None
+    require_local_artifacts = require_local_artifacts or bool(profile and profile["configuration"].get("require_local_artifacts"))
+    assessment = analyze(bundle, require_local_artifacts=require_local_artifacts)
     def add_check(rule, detail, category, mandatory=True, **extra):
         assessment["findings"].append({"rule": rule, "detail": detail, "category": category, "mandatory": mandatory, "severity": "HIGH", "path": "(bundle)", "line": 1, "column": 1, "trace": [], "snippet": "", "node": "verification", "remediation": "Resolve this verification failure using trusted local data or a valid pinned signature.", **extra})
     if advisories:
@@ -114,7 +125,7 @@ def scan(target, store, reviewer=None, policy=None, rules_only=False, profile=No
     assessment["score"] = min(100, sum(WEIGHTS[f["severity"]] for f in assessment["findings"]))
     assessment["severity"] = max((f["severity"] for f in assessment["findings"]), key=WEIGHTS.get, default="LOW")
     verdict = max(static, ai.get("verdict", "ALLOW"), key=RANK.get)
-    report = {"id": str(uuid.uuid4()), "assessment_id": "sha256:" + bundle["sha256"], "created": utcnow(), "root": str(Path(target).resolve()), "digest": bundle["sha256"], "blake3": bundle["blake3"], "files": bundle["files"], **assessment, "policy": policy, "static_verdict": static, "verdict": verdict, "ai": ai, "waivers": waivers, "duration_ms": round((time.perf_counter() - started) * 1000, 2), "coverage": {"file_count": len(bundle["files"]), "text_count": len(bundle["bodies"]), "complete": not any(f["rule"] in NON_WAIVABLE for f in assessment["findings"])}}
+    report = {"id": str(uuid.uuid4()), "assessment_id": "sha256:" + bundle["sha256"], "created": utcnow(), "root": str(Path(target).resolve()), "digest": bundle["sha256"], "blake3": bundle["blake3"], "container": bundle.get("container"), "files": bundle["files"], **assessment, "policy": policy, "static_verdict": static, "verdict": verdict, "ai": ai, "waivers": waivers, "duration_ms": round((time.perf_counter() - started) * 1000, 2), "coverage": {"file_count": len(bundle["files"]), "text_count": len(bundle["bodies"]), "complete": not any(f["rule"] in NON_WAIVABLE for f in assessment["findings"])}}
     report["scanner_fingerprint"] = scanner_fingerprint()
     report["scanner_version"] = __version__
     if profile: report["profile"] = profile

@@ -39,7 +39,7 @@ def reference_graph(bundle, manifests):
     for path, body in sorted(bodies.items()):
         suffix = PurePosixPath(path).suffix
         prefix, rel = context(path)
-        if suffix == ".py":
+        if suffix in {".py", ".pyw"}:
             try: tree = ast.parse(body)
             except SyntaxError: continue
             for n in ast.walk(tree):

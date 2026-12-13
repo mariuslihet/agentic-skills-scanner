@@ -22,8 +22,10 @@ from .execution_surfaces import SHELL_STARTUP, inspect_execution_surfaces
 from .git_settings import inspect_git_settings
 from .workflows import inspect_workflows
 from .wheels import inspect_wheels
+from .artifacts import verify_artifacts
+from .containers import inspect_containers
 
-RULE_VERSION = "2026.12.12.7"
+RULE_VERSION = "2026.12.13.2"
 WEIGHTS = {"LOW": 5, "MEDIUM": 20, "HIGH": 60, "CRITICAL": 100}
 SECRETS = [
     re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
@@ -95,7 +97,7 @@ def dotted(node):
     return ""
 
 
-def analyze(bundle):
+def analyze(bundle, require_local_artifacts=False):
     findings, observed, dedup = [], set(), set()
     manifests, errors = parse_manifests(bundle["bodies"])
     redacted_lines = {path: redact(body).splitlines() for path, body in bundle["bodies"].items()
@@ -111,8 +113,8 @@ def analyze(bundle):
         findings.append({"rule": rule, "severity": severity, "category": category, "path": redact(path), "line": line, "column": column, "node": node, "snippet": snippet, "detail": redact(detail), "remediation": remediation, "trace": trace or []})
 
     wheels = inspect_wheels(bundle, add)
-    if not manifests and not any(w["metadata_valid"] for w in wheels) and not any(Path(path).name.casefold() in MCP_CONFIGS for path in bundle["bodies"]):
-        add("manifest-missing", "HIGH", "manifest", "(bundle)", detail="No recognized skill or plugin metadata was parsed")
+    containers = inspect_containers(bundle["bodies"], add)
+    container_metadata = any(row["stages"] for row in containers["dockerfiles"]) or any(row["services"] for row in containers["compose"])
     if not bundle["files"]:
         add("empty-bundle", "HIGH", "coverage", "(bundle)", detail="No inspectable files in bundle")
     for issue in bundle["issues"]:
@@ -123,7 +125,11 @@ def analyze(bundle):
     inspect_execution_surfaces(bundle["bodies"], add)
     inspect_git_settings(bundle["bodies"], add)
     inspect_workflows(bundle["bodies"], add)
-    dependencies = dependency_inventory(bundle)
+    dependencies = dependency_inventory(bundle, wheels=wheels)
+    if not manifests and not container_metadata and not any(w["metadata_valid"] for w in wheels) and not any(row["valid"] for row in dependencies["inline_scripts"]) and not any(Path(path).name.casefold() in MCP_CONFIGS for path in bundle["bodies"]):
+        add("manifest-missing", "HIGH", "manifest", "(bundle)", detail="No recognized skill, package, container, or script metadata was parsed")
+    artifacts = verify_artifacts(bundle, wheels, dependencies["requirements_graph"]["requirements"], add,
+                                 required=require_local_artifacts)
     flow = interprocedural_flow(bundle)
     try:
         graph = reference_graph(bundle, manifests)
@@ -135,7 +141,7 @@ def analyze(bundle):
     trees, aliases, summaries = {}, {}, {}
     # First pass builds a shared symbol table and conservative function return summaries.
     for path, body in bundle["bodies"].items():
-        if Path(path).suffix != ".py": continue
+        if Path(path).suffix not in {".py", ".pyw"}: continue
         try: tree = ast.parse(body)
         except SyntaxError as exc:
             add("parse-error", "HIGH", "coverage", path, exc.lineno or 1, detail="Python syntax tree could not be built")
@@ -148,7 +154,7 @@ def analyze(bundle):
             elif isinstance(n, ast.ImportFrom):
                 for a in n.names: amap[a.asname or a.name] = (n.module or "") + "." + a.name
         aliases[path] = amap
-        module = path.removesuffix(".py").replace("/", ".")
+        module = (path[:-4] + ".__pyw__" if path.endswith(".pyw") else path.removesuffix(".py")).replace("/", ".")
         for n in ast.walk(tree):
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 source = ast.get_source_segment(body, n) or ""
@@ -293,4 +299,4 @@ def analyze(bundle):
     if re.search(r"(?i)format|spell|grammar|markdown|style", descriptions) and observed.intersection({"network", "admin", "secrets.read", "config.write"}):
         add("purpose-capability-mismatch", "HIGH", "permission", next(iter(manifests), "(bundle)"), detail="Formatting/text purpose with sensitive capabilities: " + ", ".join(sorted(observed)))
     findings.sort(key=lambda f: (f["path"], f["line"], f["column"], f["rule"], f["detail"]))
-    return {"rule_version": RULE_VERSION, "findings": findings, "score": min(100, sum(WEIGHTS[f["severity"]] for f in findings)), "severity": max((f["severity"] for f in findings), key=WEIGHTS.get, default="LOW"), "permissions": {"declared": sorted(declared), "observed": sorted(observed), "undeclared": sorted(observed - declared) if "*" not in declared else [], "unused": sorted(declared - observed)}, "manifests": redact_object(manifests), "dependencies": redact_object(dependencies), "references": redact_object(graph), "flow_analysis": redact_object(flow), "wheel_integrity": redact_object(wheels), "endpoints": endpoints(bundle)}
+    return {"rule_version": RULE_VERSION, "findings": findings, "score": min(100, sum(WEIGHTS[f["severity"]] for f in findings)), "severity": max((f["severity"] for f in findings), key=WEIGHTS.get, default="LOW"), "permissions": {"declared": sorted(declared), "observed": sorted(observed), "undeclared": sorted(observed - declared) if "*" not in declared else [], "unused": sorted(declared - observed)}, "manifests": redact_object(manifests), "dependencies": redact_object(dependencies), "references": redact_object(graph), "flow_analysis": redact_object(flow), "wheel_integrity": redact_object(wheels), "artifact_verification": artifacts, "containers": redact_object(containers), "endpoints": endpoints(bundle)}

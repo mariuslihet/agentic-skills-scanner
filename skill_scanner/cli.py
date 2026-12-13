@@ -22,6 +22,7 @@ def parser():
         s = sub.add_parser(name)
         s.add_argument("path")
         s.add_argument("--rules-only", action="store_true")
+        s.add_argument("--require-local-artifacts", action="store_true", help="Require every installation requirement to have a hash-matching supplied wheel")
         s.add_argument("--model", default=str(DEFAULT_MODEL))
         s.add_argument("--timeout", type=float, default=60)
         s.add_argument("--policy")
@@ -176,7 +177,8 @@ def main(argv=None):
             targets = discover(args.path) if args.command == "corpus" else [args.path]
             reports = []
             for target in targets:
-                report = scan(target, store, reviewer, args.policy, args.rules_only, args.profile, args.advisories, args.signature, args.public_key, args.key_pin)
+                report = scan(target, store, reviewer, args.policy, args.rules_only, args.profile, args.advisories, args.signature, args.public_key, args.key_pin,
+                              require_local_artifacts=args.require_local_artifacts)
                 reports.append(report)
                 if args.command == "corpus":
                     print(json.dumps({"path": target, "id": report["id"], "verdict": report["verdict"], "findings": len(report["findings"])}), file=sys.stderr)

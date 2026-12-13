@@ -1,0 +1,8 @@
+{
+  "commit": "23da467a2319516c47028c18a717d45bb37418b3",
+  "files": {
+    "LICENSE.txt": "ca875f9e5c845f497a0da3473256e14d6a96a4220ff3925f01f107ba3ba54c43",
+    "requirements.txt": "b31c23491c4ccd44b08a3c0662af8e63617784b2ce2ef9418a07daf80fa8b94f"
+  },
+  "repository": "https://github.com/python/release-tools"
+}

@@ -2,49 +2,64 @@
 import json
 import re
 import tomllib
+from email.parser import Parser
 from pathlib import PurePosixPath
 from urllib.parse import quote
 
 from .inventory import json_pairs
 from .pnpm import inspect_pnpm
+from .requirements import BLOCKING_REQUIREMENTS_RULES, inspect_requirements, record_requirement, requirement_root
+from .inline_scripts import INLINE_BLOCKS, inspect_inline_script
 
 
-def dependency_inventory(bundle):
+def dependency_inventory(bundle, wheels=()):
     components, findings, errors = {}, [], []
+    scripts = []
+    script_count = 0
 
     def finding(rule, path, detail, severity="HIGH", line=1):
         findings.append({"rule": rule, "path": path, "line": line, "severity": severity, "detail": detail})
 
-    def add(ecosystem, name, version, path, resolved=False, constraint=None, integrity=None):
+    def add(ecosystem, name, version, path, resolved=False, constraint=None, integrity=None, origin=None):
         normal = re.sub(r"[-_.]+", "-", name).lower() if ecosystem == "pypi" else name
         key = (ecosystem, normal, version, resolved)
         if key not in components:
             purl = f"pkg:{ecosystem}/{quote(normal, safe='/')}" + ("@" + quote(version, safe="") if version else "")
-            components[key] = {"ecosystem": ecosystem, "name": normal, "version": version, "purl": purl, "resolved": resolved, "sources": [], "constraints": [], "integrity": []}
+            components[key] = {"ecosystem": ecosystem, "name": normal, "version": version, "purl": purl, "resolved": resolved, "sources": [], "constraints": [], "integrity": [], "origins": []}
         item = components[key]
         if path not in item["sources"]: item["sources"].append(path)
         if constraint and constraint not in item["constraints"]: item["constraints"].append(constraint)
         if integrity and integrity not in item["integrity"]: item["integrity"].append(integrity)
+        if origin and origin not in item["origins"]: item["origins"].append(origin)
 
     def python_requirement(text, path, line=1):
-        text = text.strip()
-        if not text or text.startswith("#"): return
-        match = re.match(r"([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[[^]]+\])?\s*(.*)", text)
-        if not match:
-            finding("dependency-unresolved", path, "Unsupported requirement/include/directive: " + text, "MEDIUM", line)
-            return
-        name, constraint = match.groups()
-        exact = re.match(r"==\s*([^;\s*]+)(?:\s*;.*)?$", constraint)
-        add("pypi", name, exact[1] if exact else None, path, constraint=constraint)
-        if not exact: finding("dependency-range", path, "Unresolved dependency constraint: " + text, "MEDIUM", line)
-        if re.search(r"(?:git\+|https?://|file:|\s@\s)", constraint):
-            finding("dependency-direct-source", path, "Dependency uses a direct source: " + name)
+        record_requirement(text, path, line, add, finding)
 
+    requirements_graph = inspect_requirements(bundle, add, finding)
+    errors.extend({"path": f["path"], "error": "InvalidRequirementsFile"}
+                  for f in findings if f["rule"] == "dependency-parse-error")
+    for wheel in wheels:
+        if wheel["record_status"] != "verified" or not wheel["metadata_valid"]:
+            continue
+        add("pypi", wheel["name"], wheel["version"], wheel["metadata_path"], origin="wheel-metadata")
+        headers = Parser().parsestr(bundle["bodies"][wheel["metadata_path"]], headersonly=True)
+        def wheel_add(*args, **kwargs):
+            add(*args, **kwargs, origin="wheel-declaration")
+        for requirement in headers.get_all("Requires-Dist", []):
+            record_requirement(str(requirement), wheel["metadata_path"], 1, wheel_add, finding)
     for path, body in sorted(bundle["bodies"].items()):
         filename = PurePosixPath(path).name
         try:
-            if filename.startswith("requirements") and filename.endswith(".txt"):
-                for i, line in enumerate(body.splitlines(), 1): python_requirement(line, path, i)
+            if requirement_root(path):
+                continue
+            elif filename.endswith((".py", ".pyw")) and "# /// script" in body:
+                script_count += 1
+                if script_count > 256:
+                    finding("inline-script-limit", path, "Inline script metadata exceeds the 256-file inspection budget.")
+                    continue
+                script = inspect_inline_script(path, body, add, finding)
+                if script:
+                    scripts.append(script)
             elif filename == "pyproject.toml":
                 project = tomllib.loads(body).get("project", {})
                 for requirement in project.get("dependencies", []): python_requirement(requirement, path)
@@ -115,13 +130,14 @@ def dependency_inventory(bundle):
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             errors.append({"path": path, "error": type(exc).__name__})
             finding("dependency-parse-error", path, "Dependency metadata cannot be completely inspected: " + type(exc).__name__)
-    return {"components": sorted(components.values(), key=lambda c: (c["ecosystem"], c["name"], c["version"] or "", c["resolved"])), "findings": findings, "errors": errors, "complete": not errors and not any(f["rule"] in {"lock-format-unsupported", "dependency-unresolved", "lock-package-missing", "dependency-parse-error", "pnpm-feature-uninspected", "pnpm-importer-path-escape"} for f in findings)}
+    incomplete_rules = {"lock-format-unsupported", "dependency-unresolved", "lock-package-missing", "dependency-parse-error", "pnpm-feature-uninspected", "pnpm-importer-path-escape"} | BLOCKING_REQUIREMENTS_RULES | INLINE_BLOCKS
+    return {"components": sorted(components.values(), key=lambda c: (c["ecosystem"], c["name"], c["version"] or "", c["resolved"])), "findings": findings, "errors": errors, "requirements_graph": requirements_graph, "inline_scripts": scripts, "complete": not errors and not any(f["rule"] in incomplete_rules for f in findings)}
 
 
 def cyclone_dx(report):
     components = []
     for index, c in enumerate(report.get("dependencies", {}).get("components", [])):
-        item = {"type": "library", "bom-ref": f"dependency-{index}", "name": c["name"], "purl": c["purl"], "properties": [{"name": "sentinel:resolved-in-lockfile", "value": str(c["resolved"]).lower()}, {"name": "sentinel:source-files", "value": ", ".join(c["sources"])}, {"name": "sentinel:constraints", "value": ", ".join(c["constraints"])}]}
+        item = {"type": "library", "bom-ref": f"dependency-{index}", "name": c["name"], "purl": c["purl"], "properties": [{"name": "sentinel:resolved-in-lockfile", "value": str(c["resolved"]).lower()}, {"name": "sentinel:source-files", "value": ", ".join(c["sources"])}, {"name": "sentinel:constraints", "value": ", ".join(c["constraints"])}, {"name": "sentinel:origins", "value": ", ".join(c.get("origins", []))}]}
         if c["version"]: item["version"] = c["version"]
         components.append(item)
     return {"bomFormat": "CycloneDX", "specVersion": "1.5", "serialNumber": "urn:uuid:" + report["id"], "version": 1, "metadata": {"timestamp": report["created"], "component": {"type": "application", "name": PurePosixPath(report["root"].replace("\\", "/")).name, "hashes": [{"alg": "SHA-256", "content": report["digest"]}]}}, "components": components}

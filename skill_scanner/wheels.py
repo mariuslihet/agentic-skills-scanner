@@ -2,6 +2,7 @@
 
 import base64
 import csv
+import configparser
 import io
 import re
 from email import policy
@@ -11,6 +12,8 @@ from pathlib import Path, PurePosixPath
 from packaging.tags import parse_tag
 from packaging.utils import canonicalize_name, parse_wheel_filename
 from packaging.version import Version
+from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
 
 from .inventory import unsafe_member
 
@@ -37,7 +40,7 @@ def inspect_wheels(bundle, add):
         files = {f["path"][len(prefix):]: f for f in bundle["files"]
                  if f["path"].startswith(prefix) and "!/" not in f["path"][len(prefix):]}
         result = {"path": prefix[:-2] if prefix else filename, "name": None, "version": None,
-                  "metadata_valid": False, "record_status": "failed", "checked_files": 0}
+                  "metadata_valid": False, "record_status": "failed", "checked_files": 0, "entrypoints": []}
         results.append(result)
         failed = False
 
@@ -74,6 +77,15 @@ def inspect_wheels(bundle, add):
             metadata = header_file(info + "/METADATA")
             name = canonicalize_name(single(metadata, "Name"), validate=True)
             version = Version(single(metadata, "Version"))
+            declared_requirements = metadata.get_all("Requires-Dist", [])
+            if len(declared_requirements) > 1000:
+                raise ValueError("Wheel dependency metadata exceeds its entry budget")
+            for requirement in declared_requirements:
+                Requirement(str(requirement))
+            python_headers = metadata.get_all("Requires-Python", [])
+            if len(python_headers) > 1:
+                raise ValueError("Duplicate Python compatibility header")
+            python_requirement = str(SpecifierSet(str(python_headers[0]))) if python_headers else ""
             if not re.fullmatch(r"[12]\.\d+", single(metadata, "Metadata-Version")):
                 raise ValueError("Unsupported core metadata version")
             directory_name, directory_version = info[:-10].rsplit("-", 1)
@@ -97,9 +109,40 @@ def inspect_wheels(bundle, add):
                 if ([str(value).strip() for value in build_headers]
                         != ([expected_build] if expected_build is not None else [])):
                     raise ValueError("Wheel build tag disagrees with metadata")
-            result.update(name=name, version=str(version), metadata_valid=True)
+            result.update(name=name, version=str(version), metadata_valid=True,
+                          metadata_path=prefix + info + "/METADATA", requires_python=python_requirement)
         except (ValueError, TypeError, IndexError):
             finding("wheel-metadata-invalid", "Wheel name, version, compatibility tags, or required metadata could not be verified.")
+
+        entrypoint_path = info + "/entry_points.txt"
+        if entrypoint_path in files:
+            try:
+                parser = configparser.ConfigParser(interpolation=None, strict=True)
+                parser.optionxform = str
+                parser.read_string(bundle["bodies"][prefix + entrypoint_path])
+                if parser.defaults():
+                    raise ValueError("Entry-point defaults are unsupported")
+                for group in parser.sections():
+                    if not re.fullmatch(r"\w+(?:\.\w+)*", group):
+                        raise ValueError("Invalid entry-point group")
+                    for name, target in parser.items(group):
+                        if len(result["entrypoints"]) >= 1000:
+                            raise ValueError("Wheel entry-point budget exceeded")
+                        match = re.fullmatch(r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)(?::([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*))?(?:\s*\[[\w., -]+\])?", target.strip())
+                        if not re.fullmatch(r"[\w.-]{1,300}", name) or not match:
+                            raise ValueError("Unsupported entry point")
+                        script = group in {"console_scripts", "gui_scripts"}
+                        if script and not match[2]:
+                            raise ValueError("Script entry point lacks a callable")
+                        result["entrypoints"].append({"group": group, "name": name, "module": match[1],
+                                                      "attribute": match[2], "path": prefix + entrypoint_path})
+                        add("wheel-command-entrypoint" if script else "wheel-plugin-entrypoint", "MEDIUM",
+                            "python-installation", prefix + entrypoint_path,
+                            detail="Wheel declares an executable command wrapper." if script else "Wheel declares a plugin entry point for host discovery.",
+                            include_snippet=False, cap="process", node="entry-point",
+                            remediation="Review the declared module and callable before invoking the command or loading the plugin.")
+            except (ValueError, KeyError, configparser.Error):
+                finding("wheel-entrypoint-invalid", "Wheel entry-point declarations could not be completely inspected.", entrypoint_path)
 
         body = bundle["bodies"].get(prefix + record)
         if body is None:
