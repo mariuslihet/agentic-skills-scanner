@@ -4,6 +4,7 @@ import yaml
 
 
 class DataLoader(yaml.BaseLoader):
+    MAX_NODES = 20000
     # Keep scalars as strings, including keys such as `on` and version numbers.
     def __init__(self, stream):
         super().__init__(stream)
@@ -13,16 +14,18 @@ class DataLoader(yaml.BaseLoader):
         self.depth += 1
         self.nodes += 1
         try:
-            if self.depth > 64 or self.nodes > 20000 or self.check_event(yaml.AliasEvent):
+            if self.depth > 64 or self.nodes > self.MAX_NODES or self.check_event(yaml.AliasEvent):
                 raise ValueError("YAML exceeds parsing bounds or uses aliases")
             return super().compose_node(parent, index)
         finally:
             self.depth -= 1
 
 
-def parse_yaml_documents(body, max_documents=2):
+def parse_yaml_documents(body, max_documents=2, max_nodes=20000):
     documents = []
-    for root in yaml.compose_all(body, Loader=DataLoader):
+    class BoundedLoader(DataLoader):
+        MAX_NODES = max_nodes
+    for root in yaml.compose_all(body, Loader=BoundedLoader):
         if len(documents) >= max_documents:
             raise ValueError("Too many YAML documents")
         locations = {}
@@ -51,5 +54,5 @@ def parse_yaml_documents(body, max_documents=2):
     return documents
 
 
-def parse_yaml_mapping(body):
-    return parse_yaml_documents(body, max_documents=1)[0]
+def parse_yaml_mapping(body, max_nodes=20000):
+    return parse_yaml_documents(body, max_documents=1, max_nodes=max_nodes)[0]

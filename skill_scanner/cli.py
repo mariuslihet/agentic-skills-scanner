@@ -23,6 +23,7 @@ def parser():
         s.add_argument("path")
         s.add_argument("--rules-only", action="store_true")
         s.add_argument("--require-local-artifacts", action="store_true", help="Require every installation requirement to have a hash-matching supplied wheel")
+        s.add_argument("--require-npm-artifacts", action="store_true", help="Require resolved npm lock packages to have SRI-matching supplied tarballs")
         s.add_argument("--model", default=str(DEFAULT_MODEL))
         s.add_argument("--timeout", type=float, default=60)
         s.add_argument("--policy")
@@ -78,7 +79,7 @@ def parser():
     s.add_argument("path")
     s.add_argument("--source-url")
     s = sub.add_parser("query-advisories", help="Query local advisory records without network access")
-    s.add_argument("--ecosystem", required=True, choices=("pypi", "npm"))
+    s.add_argument("--ecosystem", required=True, choices=("pypi", "npm", "cargo", "crates.io"))
     s.add_argument("--package", required=True)
     s.add_argument("--version", required=True)
     s = sub.add_parser("keygen", help="Generate an encrypted Ed25519 private key and public key")
@@ -178,7 +179,7 @@ def main(argv=None):
             reports = []
             for target in targets:
                 report = scan(target, store, reviewer, args.policy, args.rules_only, args.profile, args.advisories, args.signature, args.public_key, args.key_pin,
-                              require_local_artifacts=args.require_local_artifacts)
+                              require_local_artifacts=args.require_local_artifacts, require_npm_artifacts=args.require_npm_artifacts)
                 reports.append(report)
                 if args.command == "corpus":
                     print(json.dumps({"path": target, "id": report["id"], "verdict": report["verdict"], "findings": len(report["findings"])}), file=sys.stderr)

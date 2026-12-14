@@ -4,8 +4,8 @@ from .compose import compose_name, inspect_compose
 from .dockerfiles import dockerfile_name, inspect_dockerfile
 
 
-def inspect_containers(bodies, add):
-    dockerfiles = {path for path in bodies if dockerfile_name(path)}
+def inspect_containers(bodies, add, extra_dockerfiles=()):
+    dockerfiles = {path for path in bodies if dockerfile_name(path)} | set(extra_dockerfiles)
     builds, launches, inline = [], [], []
     selected = 0
     for path, body in sorted(bodies.items()):

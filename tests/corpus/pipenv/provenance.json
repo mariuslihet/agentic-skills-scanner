@@ -1,0 +1,10 @@
+{
+  "commit": "0159ec07489de2543be32cc71e1c2561374da9da",
+  "repository": "https://github.com/pypa/pipenv",
+  "files": {
+    "Pipfile": "13661ce0b03c8177025e03b9b2d9f3a6cdefd4ad2b5e6503ed00101bc0d39fca",
+    "Pipfile.lock": "2e6e5d8dbe937b74980e5c620ff956da382bc185befade48df67b4ba3fecd530",
+    "LICENSE": "5ecf69f0af47ec65cec838d45efa5099246b36561a1590e33c278a14fb130e2c",
+    "pylock.toml": "ff8d27a7177c3152e8931bc4e37bb8298c32f584783b8948f50bb702b5a6341f"
+  }
+}

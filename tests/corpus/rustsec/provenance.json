@@ -1,0 +1,6 @@
+{
+  "source": "https://api.osv.dev/v1/vulns/RUSTSEC-2020-0071",
+  "license_source": "https://github.com/rustsec/advisory-db/blob/main/LICENSE.txt",
+  "license_sha256": "b342fe896e158b8c5a83e707446113f3a149fa0104d834afa78cd2a48eaf1906",
+  "sha256": "5bf4109dea3e74fb77065dd4c4faba1ae21d8252f6abed3e1674061ed1899edc"
+}

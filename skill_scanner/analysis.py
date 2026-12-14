@@ -24,8 +24,12 @@ from .workflows import inspect_workflows
 from .wheels import inspect_wheels
 from .artifacts import verify_artifacts
 from .containers import inspect_containers
+from .npm_artifacts import inspect_npm_packages, verify_npm_artifacts
+from .workflow_refs import inspect_workflow_references
+from .yarn_config import inspect_yarn_configuration
+from .cargo import inspect_cargo_builds
 
-RULE_VERSION = "2026.12.13.2"
+RULE_VERSION = "2026.12.14.1"
 WEIGHTS = {"LOW": 5, "MEDIUM": 20, "HIGH": 60, "CRITICAL": 100}
 SECRETS = [
     re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
@@ -48,6 +52,7 @@ PATTERNS = [
 
 
 def redact(text):
+    text = re.sub(r"(?i)(\b[a-z][a-z0-9+.-]*://)[^\s/<>\"'`]+@", r"\1[REDACTED_AUTH]@", text)
     for pattern in SECRETS:
         text = pattern.sub(lambda m: "\n".join("[REDACTED_SECRET]" for _ in m.group().split("\n")), text)
     text = re.sub(r"(?i)(https?://[^\s?#]+)[?#][^\s]*", r"\1?[REDACTED_QUERY]", text)
@@ -97,7 +102,7 @@ def dotted(node):
     return ""
 
 
-def analyze(bundle, require_local_artifacts=False):
+def analyze(bundle, require_local_artifacts=False, require_npm_artifacts=False):
     findings, observed, dedup = [], set(), set()
     manifests, errors = parse_manifests(bundle["bodies"])
     redacted_lines = {path: redact(body).splitlines() for path, body in bundle["bodies"].items()
@@ -110,10 +115,12 @@ def analyze(bundle, require_local_artifacts=False):
         if cap: observed.add(cap)
         lines = redacted_lines.get(path, [])
         snippet = redact(lines[line - 1][:300]) if include_snippet and 0 < line <= len(lines) else ""
-        findings.append({"rule": rule, "severity": severity, "category": category, "path": redact(path), "line": line, "column": column, "node": node, "snippet": snippet, "detail": redact(detail), "remediation": remediation, "trace": trace or []})
+        findings.append({"rule": rule, "severity": severity, "category": category, "path": redact(path), "line": line, "column": column, "node": node, "snippet": snippet, "detail": redact(detail), "remediation": remediation, "trace": redact_object(trace or [])})
 
     wheels = inspect_wheels(bundle, add)
-    containers = inspect_containers(bundle["bodies"], add)
+    npm_packages = inspect_npm_packages(bundle, add)
+    workflow_references = inspect_workflow_references(bundle["bodies"], add)
+    containers = inspect_containers(bundle["bodies"], add, workflow_references["dockerfiles"])
     container_metadata = any(row["stages"] for row in containers["dockerfiles"]) or any(row["services"] for row in containers["compose"])
     if not bundle["files"]:
         add("empty-bundle", "HIGH", "coverage", "(bundle)", detail="No inspectable files in bundle")
@@ -121,11 +128,19 @@ def analyze(bundle, require_local_artifacts=False):
         add(issue["rule"], "CRITICAL" if issue["rule"] == "path-escape" else "HIGH", "inventory", issue["path"], detail=issue["detail"])
     for path, error in errors: add("manifest-invalid", "HIGH", "manifest", path, detail=error)
     inspect_configuration(bundle["bodies"], add)
+    yarn_configuration = inspect_yarn_configuration(bundle["bodies"], add)
     inspect_python_installation(bundle["bodies"], add)
+    inspect_cargo_builds(bundle["bodies"], add)
     inspect_execution_surfaces(bundle["bodies"], add)
     inspect_git_settings(bundle["bodies"], add)
     inspect_workflows(bundle["bodies"], add)
-    dependencies = dependency_inventory(bundle, wheels=wheels)
+    for endpoint in endpoints(bundle):
+        if endpoint.get("credentials"):
+            add("url-embedded-credentials", "HIGH", "configuration", endpoint["path"], endpoint["line"],
+                detail="A URL contains inline authentication material.", include_snippet=False,
+                remediation="Use a scoped runtime credential provider instead of embedding URL credentials.")
+    dependencies = dependency_inventory(bundle, wheels=wheels, npm_packages=npm_packages)
+    npm_verification = verify_npm_artifacts(bundle, npm_packages, dependencies, add, required=require_npm_artifacts)
     if not manifests and not container_metadata and not any(w["metadata_valid"] for w in wheels) and not any(row["valid"] for row in dependencies["inline_scripts"]) and not any(Path(path).name.casefold() in MCP_CONFIGS for path in bundle["bodies"]):
         add("manifest-missing", "HIGH", "manifest", "(bundle)", detail="No recognized skill, package, container, or script metadata was parsed")
     artifacts = verify_artifacts(bundle, wheels, dependencies["requirements_graph"]["requirements"], add,
@@ -137,7 +152,7 @@ def analyze(bundle, require_local_artifacts=False):
         graph = {"edges": [], "entrypoints": [], "findings": [{"rule": "reference-parse-error", "severity": "HIGH", "path": "(bundle)", "line": 1, "detail": "Module or entrypoint metadata could not be completely inspected"}]}
     for category, result in (("dependency", dependencies), ("reference", graph), ("taint", flow)):
         for item in result["findings"]:
-            add(item["rule"], item["severity"], category, item["path"], item.get("line", 1), item.get("column", 1), detail=item["detail"], cap="process" if item["rule"] == "dependency-install-script" else None, trace=item.get("trace"))
+            add(item["rule"], item["severity"], category, item["path"], item.get("line", 1), item.get("column", 1), detail=item["detail"], cap=item.get("cap") or ("process" if item["rule"] == "dependency-install-script" else None), trace=item.get("trace"))
     trees, aliases, summaries = {}, {}, {}
     # First pass builds a shared symbol table and conservative function return summaries.
     for path, body in bundle["bodies"].items():
@@ -299,4 +314,4 @@ def analyze(bundle, require_local_artifacts=False):
     if re.search(r"(?i)format|spell|grammar|markdown|style", descriptions) and observed.intersection({"network", "admin", "secrets.read", "config.write"}):
         add("purpose-capability-mismatch", "HIGH", "permission", next(iter(manifests), "(bundle)"), detail="Formatting/text purpose with sensitive capabilities: " + ", ".join(sorted(observed)))
     findings.sort(key=lambda f: (f["path"], f["line"], f["column"], f["rule"], f["detail"]))
-    return {"rule_version": RULE_VERSION, "findings": findings, "score": min(100, sum(WEIGHTS[f["severity"]] for f in findings)), "severity": max((f["severity"] for f in findings), key=WEIGHTS.get, default="LOW"), "permissions": {"declared": sorted(declared), "observed": sorted(observed), "undeclared": sorted(observed - declared) if "*" not in declared else [], "unused": sorted(declared - observed)}, "manifests": redact_object(manifests), "dependencies": redact_object(dependencies), "references": redact_object(graph), "flow_analysis": redact_object(flow), "wheel_integrity": redact_object(wheels), "artifact_verification": artifacts, "containers": redact_object(containers), "endpoints": endpoints(bundle)}
+    return {"rule_version": RULE_VERSION, "findings": findings, "score": min(100, sum(WEIGHTS[f["severity"]] for f in findings)), "severity": max((f["severity"] for f in findings), key=WEIGHTS.get, default="LOW"), "permissions": {"declared": sorted(declared), "observed": sorted(observed), "undeclared": sorted(observed - declared) if "*" not in declared else [], "unused": sorted(declared - observed)}, "manifests": redact_object(manifests), "dependencies": redact_object(dependencies), "references": redact_object(graph), "flow_analysis": redact_object(flow), "wheel_integrity": redact_object(wheels), "artifact_verification": artifacts, "npm_packages": redact_object(npm_packages), "npm_artifact_verification": npm_verification, "yarn_configuration": redact_object(yarn_configuration), "workflow_references": redact_object(workflow_references), "containers": redact_object(containers), "endpoints": endpoints(bundle)}

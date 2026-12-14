@@ -79,7 +79,7 @@ def inspect_workflows(bodies, add):
         def uses(value, address):
             if not isinstance(value, str) or not value:
                 raise ValueError("Invalid action reference")
-            if value.startswith("./"):
+            if value.startswith(("./", "$/")):
                 return
             if value.startswith("docker://"):
                 image(value[9:], address)
@@ -96,6 +96,15 @@ def inspect_workflows(bodies, add):
                 step_address = address + (index,)
                 if "uses" in step:
                     uses(step["uses"], step_address + ("uses",))
+                    if isinstance(step["uses"], str) and step["uses"].casefold().startswith("actions/github-script@"):
+                        options = mapping(step.get("with", {}))
+                        script = options.get("script", "")
+                        if not isinstance(script, str):
+                            raise ValueError("Invalid github-script source")
+                        if script_injection(script):
+                            report("workflow-script-injection", "HIGH", step_address + ("with", "script"),
+                                   "Untrusted event or input expressions are substituted directly into JavaScript.", "process",
+                                   "Read event data through the action context instead of inserting expressions into source code.")
                     if privileged and step["uses"].casefold().startswith("actions/checkout@"):
                         options = mapping(step.get("with", {}))
                         if any(isinstance(options.get(key), str) and UNTRUSTED_CHECKOUT.search(options[key])

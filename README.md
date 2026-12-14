@@ -225,6 +225,16 @@ Candidate wheels beneath identifiable sibling requirements directories are isola
 
 ## Development and verification
 
+New offline inspections cover packed npm artifact/SRI binding, Pipenv v6 manifest drift, PEP 751 local artifact hashes, modern Yarn dependency graphs and configuration, Cargo lock graphs and build scripts, local Actions execution references, Python GUI/plugin entrypoints, and standard-library shadowing. These features require no model or GPU. See [supported formats, policies, and limits](docs/offline-scanner-extensions.md).
+
+Require supplied npm artifacts with:
+
+```shell
+skill-scan --data ./data scan BUNDLE_DIRECTORY --rules-only --require-npm-artifacts
+```
+
+Operator profiles can also set `require_npm_artifacts: true` and `deny_nonpublic_destinations: true`. The latter rejects literal private, loopback, link-local, and other nonpublic addresses and local destination names. It performs no DNS lookup and cannot establish where an ordinary hostname will resolve at runtime.
+
 Install pytest in the active development environment, then run:
 
 ```shell
@@ -243,6 +253,8 @@ The [pnpm corpus](tests/corpus/pnpm/) retains an upstream `structured-clone-es` 
 The [requirements corpus](tests/corpus/requirements/) retains Python's upstream release-tools requirements file and license, pinned to a commit with per-file SHA-256 digests. It contains 43 hash-pinned packages. Regression tests mutate copies to exercise includes, constraints, markers, hash failures, source directives, and work limits. Tests run offline.
 
 Additional pinned corpora retain the published [wheel command package](tests/corpus/wheel-cli/), upstream [Python-image and Immich container definitions](tests/corpus/containers/), and actual [uv maintenance scripts](tests/corpus/inline-script/). Each includes source provenance, hashes, and licenses. Tests deliberately mutate copies for failure cases and never install packages, build images, start containers, or run the supplied scripts.
+
+Further offline corpora retain an actual [npm tarball](tests/corpus/npm-tarball/), [Pipenv manifest and runtime locks](tests/corpus/pipenv/), [Yarn dependency graph and configuration](tests/corpus/yarn/), [uv composite action](tests/corpus/local-action/), and [746-package Cargo lockfile](tests/corpus/cargo/), with source digests and licenses. Unavailable Yarn patch content remains explicitly unresolved in the retained upstream input.
 
 To opt into genuine GPU tests, set `SKILL_SCANNER_GPU=1` in your shell and run:
 

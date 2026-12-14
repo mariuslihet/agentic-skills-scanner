@@ -1,6 +1,8 @@
 """Local import/entrypoint graph built from actual source and manifest declarations."""
 import ast
 import posixpath
+import re
+import sys
 from pathlib import PurePosixPath
 
 from tree_sitter import Language, Parser
@@ -33,6 +35,8 @@ def reference_graph(bundle, manifests):
         return resolved
 
     def python_module(prefix, module):
+        if module.split(".", 1)[0] in sys.builtin_module_names:
+            return None
         rel = module.replace(".", "/")
         return next((prefix + p for p in (rel + ".py", rel + "/__init__.py") if prefix + p in paths), None)
 
@@ -104,22 +108,63 @@ def reference_graph(bundle, manifests):
         if name == "pyproject.toml":
             prefix, rel = context(path)
             project_prefix = prefix + (posixpath.dirname(rel) + "/" if "/" in rel else "")
-            for command, value in manifest.get("project", {}).get("scripts", {}).items():
-                if not isinstance(value, str) or ":" not in value:
-                    issue("entrypoint-invalid", path, "Invalid Python entrypoint: " + command)
+            project = manifest.get("project", {})
+            if not isinstance(project, dict):
+                issue("entrypoint-invalid", path, "Python project metadata must be a mapping")
+                continue
+            groups = [("console_scripts", project.get("scripts", {})), ("gui_scripts", project.get("gui-scripts", {}))]
+            plugins = project.get("entry-points", {})
+            if not isinstance(plugins, dict):
+                issue("entrypoint-invalid", path, "Python plugin entrypoint groups must be mappings")
+                plugins = {}
+            for group, declarations in plugins.items():
+                if group in {"console_scripts", "gui_scripts"} or not re.fullmatch(r"\w+(?:\.\w+)*", group):
+                    issue("entrypoint-invalid", path, "Invalid or reserved Python plugin entrypoint group")
+                else:
+                    groups.append((group, declarations))
+            for group, declarations in groups:
+                if not isinstance(declarations, dict):
+                    issue("entrypoint-invalid", path, "Python entrypoint declarations must be mappings")
                     continue
-                module, function = value.split(":", 1)
-                target = python_module(project_prefix, module) or python_module(project_prefix + "src/", module)
-                if target is None: issue("entrypoint-missing", path, "Missing entrypoint module: " + module)
-                elif function.isidentifier():
-                    try:
-                        symbols = {n.name for n in ast.walk(ast.parse(bodies.get(target, ""))) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
-                        if function not in symbols: issue("entrypoint-missing", path, "Missing entrypoint symbol: " + value)
-                    except SyntaxError: pass
-                entrypoints.append({"manifest": path, "declared": value, "target": target, "kind": "python"})
+                for command, value in declarations.items():
+                    valid = isinstance(value, str) and re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?::[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)?", value)
+                    if not valid or group in {"console_scripts", "gui_scripts"} and ":" not in value:
+                        issue("entrypoint-invalid", path, "Invalid Python entrypoint declaration")
+                        continue
+                    module, _, function = value.partition(":")
+                    target = python_module(project_prefix, module) or python_module(project_prefix + "src/", module)
+                    status = "module" if not function else "unresolved"
+                    if target is None:
+                        issue("entrypoint-missing", path, "Missing entrypoint module: " + module)
+                    elif function:
+                        try:
+                            scope = ast.parse(bodies.get(target, "")).body
+                            for index, attribute in enumerate(function.split(".")):
+                                definitions = {n.name: n for n in scope if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+                                selected = definitions.get(attribute)
+                                if selected is None:
+                                    bound = {a.asname or a.name.split(".")[0] for n in scope if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
+                                    bound.update(t.id for n in scope if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name))
+                                    if attribute not in bound and not any(isinstance(n, ast.FunctionDef) and n.name == "__getattr__" for n in scope):
+                                        issue("entrypoint-missing", path, "Missing entrypoint symbol: " + value)
+                                    break
+                                if index == len(function.split(".")) - 1:
+                                    status = "defined"
+                                scope = selected.body if isinstance(selected, ast.ClassDef) else []
+                        except SyntaxError:
+                            issue("entrypoint-invalid", path, "Entrypoint source cannot be parsed")
+                    entrypoints.append({"manifest": path, "declared": value, "target": target, "kind": "python",
+                                        "group": group, "command": command, "symbol_status": status})
         for key in ("entrypoint", "entrypoints"):
             if key not in manifest: continue
             values = manifest[key]
             values = list(values.values()) if isinstance(values, dict) else values if isinstance(values, list) else [values]
             for value in values: entry_file(path, value, "file")
+    stdlib = getattr(sys, "stdlib_module_names", set()) - set(sys.builtin_module_names)
+    for edge in edges:
+        if edge["kind"] == "python-local" and edge["target"] and not edge["specifier"].startswith("."):
+            root = edge["specifier"].split(".", 1)[0]
+            if root in stdlib:
+                issue("python-stdlib-shadow", edge["source"],
+                      "An absolute import resolves to supplied code sharing a standard-library name: " + root, edge["line"])
     return {"edges": sorted(edges, key=lambda e: (e["source"], e["line"], e["specifier"])), "entrypoints": entrypoints, "findings": findings}

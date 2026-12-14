@@ -10,17 +10,25 @@ from .inventory import json_pairs
 from .pnpm import inspect_pnpm
 from .requirements import BLOCKING_REQUIREMENTS_RULES, inspect_requirements, record_requirement, requirement_root
 from .inline_scripts import INLINE_BLOCKS, inspect_inline_script
+from .pipenv import PIPENV_BLOCKS, inspect_pipenv
+from .pylock import PYLOCK_BLOCKS, inspect_pylock, pylock_name
+from .yarn_lock import YARN_BLOCKS, inspect_yarn
+from .cargo import CARGO_BLOCKS, inspect_cargo_lock
 
 
-def dependency_inventory(bundle, wheels=()):
+def dependency_inventory(bundle, wheels=(), npm_packages=()):
     components, findings, errors = {}, [], []
-    scripts = []
+    scripts, pipenv, pylocks, yarn = [], [], [], []
+    npm_pins = {}
+    cargo = []
     script_count = 0
 
-    def finding(rule, path, detail, severity="HIGH", line=1):
-        findings.append({"rule": rule, "path": path, "line": line, "severity": severity, "detail": detail})
+    def finding(rule, path, detail, severity="HIGH", line=1, cap=None):
+        findings.append({"rule": rule, "path": path, "line": line, "severity": severity, "detail": detail, "cap": cap})
 
     def add(ecosystem, name, version, path, resolved=False, constraint=None, integrity=None, origin=None):
+        if not isinstance(name, str) or not name or version is not None and not isinstance(version, str) or integrity is not None and not isinstance(integrity, str):
+            raise ValueError("Malformed dependency identity or integrity")
         normal = re.sub(r"[-_.]+", "-", name).lower() if ecosystem == "pypi" else name
         key = (ecosystem, normal, version, resolved)
         if key not in components:
@@ -31,6 +39,9 @@ def dependency_inventory(bundle, wheels=()):
         if constraint and constraint not in item["constraints"]: item["constraints"].append(constraint)
         if integrity and integrity not in item["integrity"]: item["integrity"].append(integrity)
         if origin and origin not in item["origins"]: item["origins"].append(origin)
+        if ecosystem == "npm" and resolved and origin != "yarn-lock":
+            npm_pins[(name, version, path, integrity)] = {"ecosystem": "npm", "name": name, "version": version,
+                                              "sources": [path], "integrity": [integrity] if integrity else []}
 
     def python_requirement(text, path, line=1):
         record_requirement(text, path, line, add, finding)
@@ -47,11 +58,20 @@ def dependency_inventory(bundle, wheels=()):
             add(*args, **kwargs, origin="wheel-declaration")
         for requirement in headers.get_all("Requires-Dist", []):
             record_requirement(str(requirement), wheel["metadata_path"], 1, wheel_add, finding)
+    for package in npm_packages:
+        if package["metadata_valid"]:
+            add("npm", package["name"], package["version"], package["metadata_path"], origin="npm-packed-metadata")
     for path, body in sorted(bundle["bodies"].items()):
         filename = PurePosixPath(path).name
         try:
             if requirement_root(path):
                 continue
+            elif filename == "Cargo.lock":
+                cargo.append(inspect_cargo_lock(bundle, path, add, finding))
+            elif filename == "Pipfile":
+                pipenv.append(inspect_pipenv(bundle, path, add, finding))
+            elif pylock_name(filename):
+                pylocks.append(inspect_pylock(bundle, path, add, finding))
             elif filename.endswith((".py", ".pyw")) and "# /// script" in body:
                 script_count += 1
                 if script_count > 256:
@@ -126,12 +146,18 @@ def dependency_inventory(bundle, wheels=()):
                 if not inspect_pnpm(bundle, path, add, finding):
                     errors.append({"path": path, "error": "InvalidPnpmLockfile"})
             elif filename == "yarn.lock":
-                finding("lock-format-unsupported", path, "Lockfile format is recognized but not parsed; dependency coverage incomplete")
+                yarn.append(inspect_yarn(bundle, path, add, finding))
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             errors.append({"path": path, "error": type(exc).__name__})
             finding("dependency-parse-error", path, "Dependency metadata cannot be completely inspected: " + type(exc).__name__)
-    incomplete_rules = {"lock-format-unsupported", "dependency-unresolved", "lock-package-missing", "dependency-parse-error", "pnpm-feature-uninspected", "pnpm-importer-path-escape"} | BLOCKING_REQUIREMENTS_RULES | INLINE_BLOCKS
-    return {"components": sorted(components.values(), key=lambda c: (c["ecosystem"], c["name"], c["version"] or "", c["resolved"])), "findings": findings, "errors": errors, "requirements_graph": requirements_graph, "inline_scripts": scripts, "complete": not errors and not any(f["rule"] in incomplete_rules for f in findings)}
+    for environment in pipenv:
+        if "runtime_lock" in environment:
+            runtime = next((item for item in pylocks if item["path"] == environment["runtime_lock"]), None)
+            if runtime is None or not runtime["complete"]:
+                environment["complete"] = False
+                finding("pipenv-runtime-lock-uninspected", environment["path"], "Selected pylock runtime lock is missing or incomplete.")
+    incomplete_rules = {"lock-format-unsupported", "dependency-unresolved", "lock-package-missing", "dependency-parse-error", "pnpm-feature-uninspected", "pnpm-importer-path-escape"} | BLOCKING_REQUIREMENTS_RULES | INLINE_BLOCKS | PIPENV_BLOCKS | PYLOCK_BLOCKS | YARN_BLOCKS | CARGO_BLOCKS
+    return {"components": sorted(components.values(), key=lambda c: (c["ecosystem"], c["name"], c["version"] or "", c["resolved"])), "findings": findings, "errors": errors, "requirements_graph": requirements_graph, "inline_scripts": scripts, "pipenv": pipenv, "pylocks": pylocks, "cargo": cargo, "yarn": yarn, "npm_artifact_pins": list(npm_pins.values()), "complete": not errors and not any(f["rule"] in incomplete_rules for f in findings)}
 
 
 def cyclone_dx(report):

@@ -2,6 +2,7 @@
 import ast
 import fnmatch
 import hashlib
+import ipaddress
 import json
 import re
 from pathlib import Path
@@ -11,7 +12,7 @@ import yaml
 from .inventory import ManifestLoader, canonical, json_pairs
 
 LIST_FIELDS = {"deny_capabilities", "allow_domains", "deny_domains", "deny_paths", "deny_rules", "deny_dependencies", "trusted_signers"}
-BOOL_FIELDS = {"require_gpu_review", "deny_dynamic_egress", "require_signature", "require_advisory_check", "require_local_artifacts"}
+BOOL_FIELDS = {"require_gpu_review", "deny_dynamic_egress", "require_signature", "require_advisory_check", "require_local_artifacts", "require_npm_artifacts", "deny_nonpublic_destinations"}
 
 
 def load_profile(path):
@@ -41,13 +42,49 @@ def domain_matches(host, pattern):
     return (host.endswith(pattern[1:]) and host != pattern[2:]) if pattern.startswith("*.") else host == pattern
 
 
+def address_scope(host):
+    """Classify literal destinations only; never resolve hostnames or send traffic."""
+    host = host.casefold().rstrip(".")
+    if host == "localhost" or host.endswith(".localhost"):
+        return "loopback"
+    if host.endswith((".local", ".internal")):
+        return "local-name"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        # URL clients can accept inet-style abbreviated, decimal, octal and hex IPv4.
+        parts = host.split(".")
+        if not 1 <= len(parts) <= 4 or not all(re.fullmatch(r"(?:0x[0-9a-f]+|[0-9]+)", p) for p in parts):
+            return "hostname"
+        try:
+            values = [int(p[2:], 16) if p.startswith("0x") else int(p, 8) if len(p) > 1 and p.startswith("0") else int(p)
+                      for p in parts]
+            if any(value > 255 for value in values[:-1]) or values[-1] >= 1 << (8 * (5 - len(values))):
+                return "invalid-literal"
+            number = values[-1] + sum(value << (8 * (3 - i)) for i, value in enumerate(values[:-1]))
+            address = ipaddress.IPv4Address(number)
+        except ValueError:
+            return "invalid-literal"
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    for field in ("loopback", "link_local", "unspecified", "multicast", "reserved", "private"):
+        if getattr(address, "is_" + field):
+            return field.replace("_", "-")
+    return "public" if address.is_global else "nonpublic"
+
+
 def endpoints(bundle):
     records = []
     for path, body in sorted(bundle["bodies"].items()):
         for match in re.finditer(r"\bhttps?://[^\s<>\"'`]+", body, re.I):
-            try: host = urlsplit(match.group()).hostname
+            try:
+                parsed = urlsplit(match.group())
+                host = parsed.hostname
             except ValueError: host = None
-            if host: records.append({"host": host.lower().rstrip("."), "path": path, "line": body.count("\n", 0, match.start()) + 1})
+            if host:
+                host = host.lower().rstrip(".")
+                records.append({"host": host, "path": path, "line": body.count("\n", 0, match.start()) + 1,
+                                "address_scope": address_scope(host), "credentials": parsed.username is not None or parsed.password is not None})
     return records
 
 
@@ -69,6 +106,8 @@ def profile_findings(bundle, assessment, profile):
             add("profile-rule-denied", finding["path"], "Operator profile denies rule: " + finding["rule"], finding["line"])
     for endpoint in endpoints(bundle):
         host = endpoint["host"]
+        if config.get("deny_nonpublic_destinations") and endpoint["address_scope"] not in {"hostname", "public"}:
+            add("profile-nonpublic-egress", endpoint["path"], "Endpoint is a nonpublic literal or local destination: " + host, endpoint["line"])
         denied = any(domain_matches(host, p) for p in config.get("deny_domains", []))
         outside = "allow_domains" in config and not any(domain_matches(host, p) for p in config["allow_domains"])
         if denied or outside:

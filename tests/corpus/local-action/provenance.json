@@ -1,0 +1,7 @@
+{
+  "repository": "https://github.com/astral-sh/uv",
+  "path": ".github/actions/setup-uv-toolchain/action.yml",
+  "commit": "4beab086383cda16c11141168a697f9ef11197db",
+  "sha256": "69f921da091f36a33ff5abf2c5751b0c90ee5664d2405002666b05258306f65d",
+  "license_sha256": "1cc45f0d9906624c92d834f7890c75f1f6fc6e5216743a8a26cb089dd0ca72b3"
+}

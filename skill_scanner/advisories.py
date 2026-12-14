@@ -9,7 +9,7 @@ from packaging.version import Version, InvalidVersion
 from .inventory import canonical, json_pairs
 from .store import utcnow
 
-ECOSYSTEMS = {"pypi": "PyPI", "npm": "npm"}
+ECOSYSTEMS = {"pypi": "PyPI", "npm": "npm", "cargo": "crates.io", "crates.io": "crates.io"}
 
 
 def normalize(ecosystem, name):
@@ -62,7 +62,7 @@ def advisory_snapshot(store):
 
 def version_key(ecosystem, version):
     if ecosystem == "PyPI": return Version(version)
-    if ecosystem != "npm": raise ValueError("Unsupported advisory ecosystem")
+    if ecosystem not in {"npm", "crates.io"}: raise ValueError("Unsupported advisory ecosystem")
     match = re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?", version)
     if not match: raise ValueError("Unsupported semantic version")
     prerelease = match[4]

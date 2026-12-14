@@ -1,0 +1,10 @@
+{
+  "files": {
+    "package.json": "730eb15c368599bea4472e8263eb1dcde5a3767d5390f7fc3849b1f9e12ffef8",
+    "LICENSE.md": "89ae1a9d73f2eb3948e37c810309ccc04e5c2c81cb83618df6bb6429d73d9fc1",
+    "yarn.lock": "b577c728675c5872d952549d8640770d80ad3c34c790272150e1616b19822494",
+    ".yarnrc.yml": "473e6def86fc03638120e0c01d0c8bbab095677256460fa4ea763e5d4697f270"
+  },
+  "repository": "https://github.com/jquense/yup",
+  "commit": "ff31eee8a2b10c938bb3a22544d9e33957a8cf01"
+}

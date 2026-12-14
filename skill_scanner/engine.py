@@ -22,6 +22,13 @@ from .artifacts import ARTIFACT_BLOCKS
 from .dockerfiles import DOCKER_BLOCKS
 from .compose import COMPOSE_BLOCKS
 from .inline_scripts import INLINE_BLOCKS
+from .npm_artifacts import NPM_BLOCKS
+from .pipenv import PIPENV_BLOCKS
+from .pylock import PYLOCK_BLOCKS
+from .yarn_lock import YARN_BLOCKS
+from .workflow_refs import WORKFLOW_REFERENCE_BLOCKS
+from .yarn_config import YARN_CONFIG_BLOCKS
+from .cargo import CARGO_BLOCKS
 from .store import utcnow
 from . import __version__
 
@@ -35,6 +42,13 @@ NON_WAIVABLE.update(BLOCKING_REQUIREMENTS_RULES)
 NON_WAIVABLE.update(ARTIFACT_BLOCKS)
 NON_WAIVABLE.update(DOCKER_BLOCKS | COMPOSE_BLOCKS)
 NON_WAIVABLE.update(INLINE_BLOCKS)
+NON_WAIVABLE.update(NPM_BLOCKS)
+NON_WAIVABLE.update(PIPENV_BLOCKS)
+NON_WAIVABLE.update(PYLOCK_BLOCKS)
+NON_WAIVABLE.update(YARN_BLOCKS)
+NON_WAIVABLE.update(WORKFLOW_REFERENCE_BLOCKS)
+NON_WAIVABLE.update(YARN_CONFIG_BLOCKS)
+NON_WAIVABLE.update(CARGO_BLOCKS)
 NON_WAIVABLE.update({"pnpm-feature-uninspected", "pnpm-importer-path-escape"})
 NON_WAIVABLE.update({"wheel-metadata-invalid", "wheel-record-invalid", "wheel-record-path-escape",
                     "wheel-record-unsupported-hash", "wheel-record-missing-file", "wheel-record-unlisted",
@@ -72,13 +86,14 @@ def load_policy(path=None):
     return policy
 
 
-def scan(target, store, reviewer=None, policy=None, rules_only=False, profile=None, advisories=False, signature=None, public_key=None, key_pin=None, require_local_artifacts=False):
+def scan(target, store, reviewer=None, policy=None, rules_only=False, profile=None, advisories=False, signature=None, public_key=None, key_pin=None, require_local_artifacts=False, require_npm_artifacts=False):
     started = time.perf_counter()
     policy = load_policy(policy)
     bundle = inventory(target)
     profile = load_profile(profile) if profile else None
     require_local_artifacts = require_local_artifacts or bool(profile and profile["configuration"].get("require_local_artifacts"))
-    assessment = analyze(bundle, require_local_artifacts=require_local_artifacts)
+    require_npm_artifacts = require_npm_artifacts or bool(profile and profile["configuration"].get("require_npm_artifacts"))
+    assessment = analyze(bundle, require_local_artifacts=require_local_artifacts, require_npm_artifacts=require_npm_artifacts)
     def add_check(rule, detail, category, mandatory=True, **extra):
         assessment["findings"].append({"rule": rule, "detail": detail, "category": category, "mandatory": mandatory, "severity": "HIGH", "path": "(bundle)", "line": 1, "column": 1, "trace": [], "snippet": "", "node": "verification", "remediation": "Resolve this verification failure using trusted local data or a valid pinned signature.", **extra})
     if advisories:

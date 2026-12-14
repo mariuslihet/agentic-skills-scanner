@@ -15,6 +15,7 @@ import blake3
 import yaml
 
 MAX_FILE = 4 * 1024 * 1024
+PIPFILE_METADATA = "pipfile"
 MAX_TOTAL = 64 * 1024 * 1024
 MAX_FILES = 4000
 MAX_ARCHIVE_DEPTH = 3
@@ -110,7 +111,7 @@ def discover(root):
     results = []
     for current, dirs, files in os.walk(root, followlinks=False):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and not linklike(Path(current) / d))
-        if any(f.lower() in MANIFESTS - {"package.json", "pyproject.toml"} for f in files):
+        if any(f.lower() in MANIFESTS - {"package.json", "pyproject.toml", "pipfile"} for f in files):
             results.append(str(Path(current)))
             dirs[:] = []
     return results
@@ -254,7 +255,7 @@ def parse_manifests(bodies):
     manifests, errors = {}, []
     for name, body in sorted(bodies.items()):
         p = Path(name)
-        if p.name.lower() not in MANIFESTS:
+        if p.name.lower() not in MANIFESTS | {PIPFILE_METADATA, "cargo.toml"}:
             continue
         try:
             if p.suffix.lower() == ".md":
@@ -263,8 +264,10 @@ def parse_manifests(bodies):
                 value = yaml.load(body.split("---", 2)[1], Loader=ManifestLoader)
             elif p.suffix.lower() == ".json":
                 value = json.loads(body, object_pairs_hook=json_pairs)
-            elif p.suffix.lower() == ".toml":
+            elif p.suffix.lower() == ".toml" or p.name.casefold() == PIPFILE_METADATA:
                 value = tomllib.loads(body)
+                if p.name.casefold() == PIPFILE_METADATA:
+                    value = {"format": "Pipfile", "category_count": len(value)}
             else:
                 value = yaml.load(body, Loader=ManifestLoader)
             if not isinstance(value, dict):

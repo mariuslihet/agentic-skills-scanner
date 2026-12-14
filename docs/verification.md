@@ -65,3 +65,16 @@ Opened the actual local dashboard and verified the 327-entry audit indicator and
 ## Limits of this evidence
 
 These are real measurements on installed community skills, not an independently labeled malicious/benign benchmark. Security documentation and legitimate privileged tooling can trigger findings. No malware prevalence, recall, or false-positive rate is claimed. The README documents bounded data-flow coverage, unsupported semantics, audit crash behavior, and filesystem race boundaries.
+
+## 14 December 2026: offline scanner extensions
+
+The implementation session added deterministic npm artifact binding, Pipenv/PEP 751/Yarn/Cargo inspections, local Actions reference graphs, Python GUI/plugin entrypoints and standard-library shadowing, Yarn configuration checks, credential redaction, destination policy, and Cargo-to-RustSec advisory matching. See [format coverage and limits](offline-scanner-extensions.md).
+
+- Complete regression suite before the final review corrections: **287 passed, 1 skipped**, 1,344.62 seconds. The skip was the optional GPU test.
+- Final feature suite, including the review corrections and additional regressions, in a separate local source copy: **94 passed**, 312.58 seconds.
+- Existing affected-version, pinned-dependency, and empty-advisory-database checks against that final copy: **3 passed**, 2.26 seconds.
+- After applying the verified corrections, all **40 scanner Python modules** in the project matched the tested copy byte-for-byte by SHA-256.
+
+The final corrections preserve the root manifest during nested Yarn workspace checks, enforce workspace boundaries, reject unknown locked Pipenv indexes and unsupported source URLs, retain distinct npm integrity declarations, and connect Cargo identities to the `crates.io` advisory ecosystem. The full-suite count and the targeted counts overlap and should not be added as independent tests.
+
+These runs used actual retained upstream inputs and explicitly labeled negative mutations. They did not request model inference or run package hooks, supplied action scripts, Rust builds, or containers. Fixture downloads were recorded separately with source URLs, digests, and license material. Changes remained local; no push was performed.

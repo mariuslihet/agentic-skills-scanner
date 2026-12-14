@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/astral-sh/uv",
+  "files": {
+    "Cargo.lock": "5a6ebe30b53bc80d700d6603854098cda5e7b31e7dde0b8d413bf5e59b07f547",
+    "Cargo.toml": "d1fa66345314f277be6286f4dee185cd36a6f96090a147bffde546cf6b949013",
+    "LICENSE-MIT": "1cc45f0d9906624c92d834f7890c75f1f6fc6e5216743a8a26cb089dd0ca72b3"
+  },
+  "commit": "4beab086383cda16c11141168a697f9ef11197db"
+}

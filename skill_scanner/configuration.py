@@ -15,7 +15,7 @@ MCP_CONFIGS = {".mcp.json", "mcp.json", "mcp_config.json", "claude_desktop_confi
 
 
 def is_sensitive_configuration(path):
-    return (PurePosixPath(path).name.casefold() in MCP_CONFIGS | {".npmrc", "pip.conf", "pip.ini"}
+    return (PurePosixPath(path).name.casefold() in MCP_CONFIGS | {".npmrc", "pip.conf", "pip.ini", "pipfile", ".yarnrc.yml"}
             or environment_file(path) or git_settings_file(path) or compose_name(path))
 
 
