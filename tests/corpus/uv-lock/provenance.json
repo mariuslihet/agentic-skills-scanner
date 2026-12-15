@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/astral-sh/uv",
+  "commit": "7074605ee2964fb02129b42e5ffa1dad83037ed1",
+  "files": {
+    "pyproject.toml": "e0d28a698b7a135f5f34e6e2f5d90cb14537610378bc6c14f6e388cff245ce64",
+    "uv.lock": "54553c406cb2b2db9a3c7357a808e7e33d5a25625ff7a789d98d2b121db08870",
+    "LICENSE-MIT": "1cc45f0d9906624c92d834f7890c75f1f6fc6e5216743a8a26cb089dd0ca72b3"
+  }
+}

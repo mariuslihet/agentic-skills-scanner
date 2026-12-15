@@ -1,0 +1,10 @@
+{
+  "license_sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+  "license_source": "https://huggingface.co/google-bert/bert-base-uncased/raw/86b5e0934494bd15c9632b12f734a8a67f723594/LICENSE",
+  "source_path": "pytorch_model.bin",
+  "repository": "https://huggingface.co/google-bert/bert-base-uncased",
+  "commit": "86b5e0934494bd15c9632b12f734a8a67f723594",
+  "sha256": "b1767230c048c9dc85ac32861b2365da3eef36674fc7affc6fedeebcecd0d2b6",
+  "source": "https://huggingface.co/google-bert/bert-base-uncased/raw/86b5e0934494bd15c9632b12f734a8a67f723594/pytorch_model.bin",
+  "payload_downloaded": false
+}

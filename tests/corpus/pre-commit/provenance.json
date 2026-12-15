@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/python-poetry/poetry",
+  "commit": "3e3f1827b91d1c9b11be8fe6a8bcdb59732d2bfe",
+  "files": {
+    ".pre-commit-config.yaml": "939c9eb8efe52a98428891218c64f66eb06e8af91cd913bb54b653614dcb2caa",
+    "LICENSE": "1786f071a510648a24695f295117f02bae0bbf0fb7c6730aafe9c93a3e4bf7ee"
+  }
+}

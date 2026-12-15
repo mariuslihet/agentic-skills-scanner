@@ -29,6 +29,14 @@ from .yarn_lock import YARN_BLOCKS
 from .workflow_refs import WORKFLOW_REFERENCE_BLOCKS
 from .yarn_config import YARN_CONFIG_BLOCKS
 from .cargo import CARGO_BLOCKS
+from .python_locks import PYTHON_LOCK_BLOCKS
+from .go_modules import GO_BLOCKS
+from .agent_configs import AGENT_CONFIG_BLOCKS
+from .precommit import PRECOMMIT_BLOCKS
+from .devcontainers import DEVCONTAINER_BLOCKS
+from .uv_config import UV_CONFIG_BLOCKS
+from .source_packages import SOURCE_PACKAGE_BLOCKS
+from .git_lfs import LFS_BLOCKS
 from .store import utcnow
 from . import __version__
 
@@ -49,6 +57,13 @@ NON_WAIVABLE.update(YARN_BLOCKS)
 NON_WAIVABLE.update(WORKFLOW_REFERENCE_BLOCKS)
 NON_WAIVABLE.update(YARN_CONFIG_BLOCKS)
 NON_WAIVABLE.update(CARGO_BLOCKS)
+NON_WAIVABLE.update(PYTHON_LOCK_BLOCKS)
+NON_WAIVABLE.update(GO_BLOCKS)
+NON_WAIVABLE.update(AGENT_CONFIG_BLOCKS)
+NON_WAIVABLE.update(PRECOMMIT_BLOCKS | DEVCONTAINER_BLOCKS)
+NON_WAIVABLE.update(UV_CONFIG_BLOCKS)
+NON_WAIVABLE.update(SOURCE_PACKAGE_BLOCKS)
+NON_WAIVABLE.update(LFS_BLOCKS)
 NON_WAIVABLE.update({"pnpm-feature-uninspected", "pnpm-importer-path-escape"})
 NON_WAIVABLE.update({"wheel-metadata-invalid", "wheel-record-invalid", "wheel-record-path-escape",
                     "wheel-record-unsupported-hash", "wheel-record-missing-file", "wheel-record-unlisted",
@@ -86,14 +101,15 @@ def load_policy(path=None):
     return policy
 
 
-def scan(target, store, reviewer=None, policy=None, rules_only=False, profile=None, advisories=False, signature=None, public_key=None, key_pin=None, require_local_artifacts=False, require_npm_artifacts=False):
+def scan(target, store, reviewer=None, policy=None, rules_only=False, profile=None, advisories=False, signature=None, public_key=None, key_pin=None, require_local_artifacts=False, require_npm_artifacts=False, require_go_artifacts=False):
     started = time.perf_counter()
     policy = load_policy(policy)
     bundle = inventory(target)
     profile = load_profile(profile) if profile else None
     require_local_artifacts = require_local_artifacts or bool(profile and profile["configuration"].get("require_local_artifacts"))
     require_npm_artifacts = require_npm_artifacts or bool(profile and profile["configuration"].get("require_npm_artifacts"))
-    assessment = analyze(bundle, require_local_artifacts=require_local_artifacts, require_npm_artifacts=require_npm_artifacts)
+    require_go_artifacts = require_go_artifacts or bool(profile and profile["configuration"].get("require_go_artifacts"))
+    assessment = analyze(bundle, require_local_artifacts=require_local_artifacts, require_npm_artifacts=require_npm_artifacts, require_go_artifacts=require_go_artifacts)
     def add_check(rule, detail, category, mandatory=True, **extra):
         assessment["findings"].append({"rule": rule, "detail": detail, "category": category, "mandatory": mandatory, "severity": "HIGH", "path": "(bundle)", "line": 1, "column": 1, "trace": [], "snippet": "", "node": "verification", "remediation": "Resolve this verification failure using trusted local data or a valid pinned signature.", **extra})
     if advisories:

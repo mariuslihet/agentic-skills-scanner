@@ -1,0 +1,18 @@
+{
+  "files": {
+    "LICENSE": {
+      "sha256": "7b315ab034ea27f3b8d7dee4d9636ed221256ba7aa9025933318566b62fe8209",
+      "source_path": "LICENSE"
+    },
+    "devcontainer-feature.json": {
+      "sha256": "ae4a2273a7129e88db0d6aa8477c3f9d0060a624152acb0ca3adcb63625b89a2",
+      "source_path": "src/docker-outside-of-docker/devcontainer-feature.json"
+    },
+    "install.sh": {
+      "sha256": "5e24ee136afb72735460aaf31dfd16c617508c2b2b23ed9ed7bfbe98557c3a18",
+      "source_path": "src/docker-outside-of-docker/install.sh"
+    }
+  },
+  "commit": "38cf69986487bb0bd3585f3c07014ffecaded054",
+  "repository": "https://github.com/devcontainers/features"
+}

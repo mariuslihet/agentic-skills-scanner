@@ -1,0 +1,15 @@
+{
+  "files": {
+    "v1.6.0.mod": {
+      "source": "https://proxy.golang.org/github.com/google/uuid/@v/v1.6.0.mod",
+      "sha256": "73da47b6338b00a082fd451aa35a3273d3adc09b8e9bba98dab01091e402af6e"
+    },
+    "v1.6.0.zip": {
+      "source": "https://proxy.golang.org/github.com/google/uuid/@v/v1.6.0.zip",
+      "sha256": "d0f02f377217f42702e259684e06441edbf5140dddcc34ba9bea56038b38a6ed"
+    }
+  },
+  "license": "Published module ZIP retains LICENSE",
+  "module": "github.com/google/uuid",
+  "version": "v1.6.0"
+}

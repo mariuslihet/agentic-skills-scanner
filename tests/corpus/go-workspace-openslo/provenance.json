@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/OpenSLO/go-sdk",
+  "commit": "982e79b3f3c82fdf52018e1fa263255efe017167",
+  "files": {
+    "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "go.mod": "a91061199175ad4654b2815030ddad44742324ea92c5626454bc3092b90679f5",
+    "go.work": "2f0fb9650c06641b2778595c0ffa3fad5934d67e7538fd653537be012d0e292d",
+    "internal/cmd/objectdoc/go.mod": "c08a6843ba3a8e805c007924835b1b36c09ba3a2f6a4712f4ca0d593df3980a1"
+  }
+}

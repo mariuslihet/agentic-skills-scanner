@@ -1,0 +1,10 @@
+{
+  "license_sha256": "79c7317f4757f42cc3539abe8955d2021215a8510ffdbf71494dad051939cdaf",
+  "id": "GO-2026-5970",
+  "source": "https://api.osv.dev/v1/vulns/GO-2026-5970",
+  "sha256": "c6497c693750df585945728092ce53f1cd3a17c7f2dc474c5936801611c5e206",
+  "module": "golang.org/x/text",
+  "queried_version": "0.14.0",
+  "license_source": "https://github.com/golang/vulndb/blob/master/LICENSE",
+  "filename": "GO-2026-5970.json"
+}

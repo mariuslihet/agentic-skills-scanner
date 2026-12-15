@@ -4,12 +4,12 @@ from .compose import compose_name, inspect_compose
 from .dockerfiles import dockerfile_name, inspect_dockerfile
 
 
-def inspect_containers(bodies, add, extra_dockerfiles=()):
+def inspect_containers(bodies, add, extra_dockerfiles=(), extra_compose=()):
     dockerfiles = {path for path in bodies if dockerfile_name(path)} | set(extra_dockerfiles)
     builds, launches, inline = [], [], []
     selected = 0
     for path, body in sorted(bodies.items()):
-        if not compose_name(path):
+        if not compose_name(path) and path not in extra_compose:
             continue
         selected += 1
         if selected > 128:

@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/microsoft/vscode-remote-try-python",
+  "commit": "2cde56f21795a211ab9e739d0039b95d795d8e87",
+  "files": {
+    "LICENSE": "dea9265341829002e2c23a7372393eb2ed6e26085fb623f38a4ba0af833f30a6",
+    ".devcontainer/devcontainer.json": "e3c1157f33ee06935b940585427720a4e46b4bdda21a3eb0b6c2b604d9e799ae"
+  }
+}

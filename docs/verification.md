@@ -78,3 +78,15 @@ The implementation session added deterministic npm artifact binding, Pipenv/PEP 
 The final corrections preserve the root manifest during nested Yarn workspace checks, enforce workspace boundaries, reject unknown locked Pipenv indexes and unsupported source URLs, retain distinct npm integrity declarations, and connect Cargo identities to the `crates.io` advisory ecosystem. The full-suite count and the targeted counts overlap and should not be added as independent tests.
 
 These runs used actual retained upstream inputs and explicitly labeled negative mutations. They did not request model inference or run package hooks, supplied action scripts, Rust builds, or containers. Fixture downloads were recorded separately with source URLs, digests, and license material. Changes remained local; no push was performed.
+
+## 15 December 2026: further core capabilities
+
+This session added deeper uv/Poetry lock graphs and artifact checks; Go module/workspace and h1 verification; Go OSV matching and strict artifact policies; agent lifecycle/Codex configuration inspection; pre-commit, Dev Container and uv installer checks; published Python/Rust source-package checks; Git LFS coverage blocks; and scoped CycloneDX dependency edges. See [the supported subsets and limits](offline-scanner-extensions-2.md).
+
+Final complete regression suite: **404 passed, 1 skipped**, 216.12 seconds. The skip was the optional GPU test. The session added **109 regression cases** using retained real inputs and explicit mutations. This full run includes the final privacy, policy, source-package, LFS, graph-export, and compatibility changes.
+
+Eight application-API scans used actual retained source archives, a real LFS pointer, developer configuration, an MCP Go project, official agent hooks, and Poetry metadata. Every report recorded model status `not_requested`. The isolated smoke-test store verified **nine audit events**: one actual local advisory import and eight scans. The imported Go record matched a declared dependency version; the Go build-list verification field remained false. No source package, installer, hook, container, or model payload was executed or hydrated.
+
+These are partial upstream fixtures, not a labeled benign/malicious evaluation corpus. Their BLOCK/QUARANTINE outcomes are real static coverage and review results and do not establish that the upstream projects are malicious. Raw smoke-test results are retained in the development run directory rather than inserted into the application's normal history.
+
+All **50 scanner modules** passed syntax parsing. The whitespace check passed, the README retains portable paths, and no UI/dashboard source was changed. A targeted privacy regression used a public artifact digest as inert header material; the final configuration exclusion and header redaction checks passed.

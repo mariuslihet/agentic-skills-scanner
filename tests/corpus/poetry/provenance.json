@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/python-poetry/poetry",
+  "commit": "3e3f1827b91d1c9b11be8fe6a8bcdb59732d2bfe",
+  "files": {
+    "LICENSE": "1786f071a510648a24695f295117f02bae0bbf0fb7c6730aafe9c93a3e4bf7ee",
+    "poetry.lock": "431fc75f51f844c91a8f3588f1dcc168521d1984861ca3d526c3d67f6b8cee72",
+    "pyproject.toml": "452473f14885c8871ffec8b5e82833d4769da96b1dd2c313ea46f2518dcebf0a"
+  }
+}

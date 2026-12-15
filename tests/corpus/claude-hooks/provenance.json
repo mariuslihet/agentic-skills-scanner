@@ -1,0 +1,11 @@
+{
+  "files": {
+    "plugins/security-guidance/LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "plugins/security-guidance/hooks/security_reminder_hook.py": "e81c74447814966c9fa30a543ff28d834d242f6910ac44857b9c07fe26fd122a",
+    "plugins/security-guidance/hooks/hooks.json": "6ddb3851e70042edbc68f836471b9072a8468f57c4fc323c013a04a1bcea9992",
+    "plugins/security-guidance/hooks/sg-python.sh": "de819c1b3566c692eca320127edd633cb71314cc8383e46f36c93a5b9a892403",
+    "plugins/security-guidance/hooks/ensure_agent_sdk.py": "fe365f53139ddd6a273a208ccbf66106b80e350b2f9f619ad939fcc9a2a81fb4"
+  },
+  "repository": "https://github.com/anthropics/claude-plugins-official",
+  "commit": "13c93bde72a6e3b1d001eab1bec73f9177f4fe1c"
+}

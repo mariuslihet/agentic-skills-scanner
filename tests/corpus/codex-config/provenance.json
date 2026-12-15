@@ -1,0 +1,14 @@
+{
+  "files": {
+    "LICENSE": {
+      "sha256": "d17f227e4df5da1600391338865ce0f3055211760a36688f816941d58232d8dc",
+      "source_path": "LICENSE"
+    },
+    ".codex/config.toml": {
+      "sha256": "801de0cfb15d2acc44efa8a6ad8f10aa55670a8b53c0a682525dfc99607cd0d3",
+      "source_path": ".github/codex/home/config.toml"
+    }
+  },
+  "repository": "https://github.com/openai/codex",
+  "commit": "74d685f14c11ba00b6e2b53e727348cf23be168d"
+}

@@ -14,13 +14,17 @@ from .pipenv import PIPENV_BLOCKS, inspect_pipenv
 from .pylock import PYLOCK_BLOCKS, inspect_pylock, pylock_name
 from .yarn_lock import YARN_BLOCKS, inspect_yarn
 from .cargo import CARGO_BLOCKS, inspect_cargo_lock
+from .python_locks import PYTHON_LOCK_BLOCKS, inspect_python_lock
+from .go_modules import GO_BLOCKS, inspect_go_module, inspect_go_workspace
 
 
-def dependency_inventory(bundle, wheels=(), npm_packages=()):
+def dependency_inventory(bundle, wheels=(), npm_packages=(), source_packages=None, require_go_artifacts=False):
     components, findings, errors = {}, [], []
     scripts, pipenv, pylocks, yarn = [], [], [], []
     npm_pins = {}
     cargo = []
+    python_locks = []
+    go_modules, go_workspaces = [], []
     script_count = 0
 
     def finding(rule, path, detail, severity="HIGH", line=1, cap=None):
@@ -61,6 +65,15 @@ def dependency_inventory(bundle, wheels=(), npm_packages=()):
     for package in npm_packages:
         if package["metadata_valid"]:
             add("npm", package["name"], package["version"], package["metadata_path"], origin="npm-packed-metadata")
+    for kind, packages in (source_packages or {}).items():
+        for package in packages:
+            if not package["metadata_valid"]:
+                continue
+            add("pypi" if kind == "sdists" else "cargo", package["name"], package["version"], package["metadata_path"], origin="sdist-metadata" if kind == "sdists" else "crate-metadata")
+            if kind == "sdists":
+                headers = Parser().parsestr(bundle["bodies"][package["metadata_path"]])
+                for requirement in headers.get_all("Requires-Dist", []):
+                    record_requirement(requirement, package["metadata_path"], 1, add, finding)
     for path, body in sorted(bundle["bodies"].items()):
         filename = PurePosixPath(path).name
         try:
@@ -68,6 +81,10 @@ def dependency_inventory(bundle, wheels=(), npm_packages=()):
                 continue
             elif filename == "Cargo.lock":
                 cargo.append(inspect_cargo_lock(bundle, path, add, finding))
+            elif filename == "go.mod":
+                go_modules.append(inspect_go_module(bundle, path, add, finding, required=require_go_artifacts))
+            elif filename == "go.work":
+                go_workspaces.append(inspect_go_workspace(bundle, path, finding))
             elif filename == "Pipfile":
                 pipenv.append(inspect_pipenv(bundle, path, add, finding))
             elif pylock_name(filename):
@@ -85,21 +102,8 @@ def dependency_inventory(bundle, wheels=(), npm_packages=()):
                 for requirement in project.get("dependencies", []): python_requirement(requirement, path)
                 for group in project.get("optional-dependencies", {}).values():
                     for requirement in group: python_requirement(requirement, path)
-            elif filename in {"uv.lock", "poetry.lock"}:
-                lock = tomllib.loads(body)
-                for pkg in lock.get("package", []):
-                    name, version = pkg.get("name"), pkg.get("version")
-                    if not name or not version: raise ValueError("Lock package lacks identity")
-                    source = pkg.get("source", {})
-                    files = pkg.get("files", []) + pkg.get("wheels", [])
-                    if pkg.get("sdist"): files.append(pkg["sdist"])
-                    hashes = [f.get("hash", "") for f in files]
-                    add("pypi", name, version, path, resolved=True, integrity=", ".join(hashes))
-                    if source.get("git") or source.get("url") or source.get("path") or source.get("directory"):
-                        finding("dependency-direct-source", path, "Locked direct/local source: " + name)
-                    if source.get("registry") or source.get("type") == "legacy" or not source:
-                        if not any(re.fullmatch(r"sha256:[0-9a-fA-F]{64}", h) for h in hashes):
-                            finding("lock-integrity-missing", path, "No SHA-256 artifact hash for " + name)
+            elif filename in {"uv.lock", "poetry.lock"} or filename.endswith((".py.lock", ".pyw.lock")):
+                python_locks.append(inspect_python_lock(bundle, path, add, finding))
             elif filename == "package.json":
                 pkg = json.loads(body, object_pairs_hook=json_pairs)
                 for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
@@ -150,14 +154,16 @@ def dependency_inventory(bundle, wheels=(), npm_packages=()):
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             errors.append({"path": path, "error": type(exc).__name__})
             finding("dependency-parse-error", path, "Dependency metadata cannot be completely inspected: " + type(exc).__name__)
+    if require_go_artifacts and not go_modules:
+        finding("go-module-required", "(bundle)", "Strict Go artifact policy requires inspectable go.mod declarations.")
     for environment in pipenv:
         if "runtime_lock" in environment:
             runtime = next((item for item in pylocks if item["path"] == environment["runtime_lock"]), None)
             if runtime is None or not runtime["complete"]:
                 environment["complete"] = False
                 finding("pipenv-runtime-lock-uninspected", environment["path"], "Selected pylock runtime lock is missing or incomplete.")
-    incomplete_rules = {"lock-format-unsupported", "dependency-unresolved", "lock-package-missing", "dependency-parse-error", "pnpm-feature-uninspected", "pnpm-importer-path-escape"} | BLOCKING_REQUIREMENTS_RULES | INLINE_BLOCKS | PIPENV_BLOCKS | PYLOCK_BLOCKS | YARN_BLOCKS | CARGO_BLOCKS
-    return {"components": sorted(components.values(), key=lambda c: (c["ecosystem"], c["name"], c["version"] or "", c["resolved"])), "findings": findings, "errors": errors, "requirements_graph": requirements_graph, "inline_scripts": scripts, "pipenv": pipenv, "pylocks": pylocks, "cargo": cargo, "yarn": yarn, "npm_artifact_pins": list(npm_pins.values()), "complete": not errors and not any(f["rule"] in incomplete_rules for f in findings)}
+    incomplete_rules = {"lock-format-unsupported", "dependency-unresolved", "lock-package-missing", "dependency-parse-error", "pnpm-feature-uninspected", "pnpm-importer-path-escape"} | BLOCKING_REQUIREMENTS_RULES | INLINE_BLOCKS | PIPENV_BLOCKS | PYLOCK_BLOCKS | YARN_BLOCKS | CARGO_BLOCKS | PYTHON_LOCK_BLOCKS | GO_BLOCKS
+    return {"components": sorted(components.values(), key=lambda c: (c["ecosystem"], c["name"], c["version"] or "", c["resolved"])), "findings": findings, "errors": errors, "requirements_graph": requirements_graph, "inline_scripts": scripts, "pipenv": pipenv, "pylocks": pylocks, "go_modules": go_modules, "go_workspaces": go_workspaces, "python_locks": python_locks, "cargo": cargo, "yarn": yarn, "graph_export_version": 1, "npm_artifact_pins": list(npm_pins.values()), "complete": not errors and not any(f["rule"] in incomplete_rules for f in findings)}
 
 
 def cyclone_dx(report):
@@ -166,4 +172,42 @@ def cyclone_dx(report):
         item = {"type": "library", "bom-ref": f"dependency-{index}", "name": c["name"], "purl": c["purl"], "properties": [{"name": "sentinel:resolved-in-lockfile", "value": str(c["resolved"]).lower()}, {"name": "sentinel:source-files", "value": ", ".join(c["sources"])}, {"name": "sentinel:constraints", "value": ", ".join(c["constraints"])}, {"name": "sentinel:origins", "value": ", ".join(c.get("origins", []))}]}
         if c["version"]: item["version"] = c["version"]
         components.append(item)
-    return {"bomFormat": "CycloneDX", "specVersion": "1.5", "serialNumber": "urn:uuid:" + report["id"], "version": 1, "metadata": {"timestamp": report["created"], "component": {"type": "application", "name": PurePosixPath(report["root"].replace("\\", "/")).name, "hashes": [{"alg": "SHA-256", "content": report["digest"]}]}}, "components": components}
+    output = {"bomFormat": "CycloneDX", "specVersion": "1.5", "serialNumber": "urn:uuid:" + report["id"], "version": 1, "metadata": {"timestamp": report["created"], "component": {"type": "application", "name": PurePosixPath(report["root"].replace("\\", "/")).name, "hashes": [{"alg": "SHA-256", "content": report["digest"]}]}}, "components": components}
+    if report.get("dependencies", {}).get("graph_export_version") == 1:
+        graph, omitted = cyclone_dependency_graph(report)
+        output["dependencies"] = graph
+        output["metadata"]["properties"] = [
+            {"name": "sentinel:dependency-graph-scope", "value": "Unambiguous supplied Cargo/uv/Poetry lock edges; not a complete runtime build graph"},
+            {"name": "sentinel:omitted-lock-edges", "value": str(omitted)}]
+    return output
+
+
+def cyclone_dependency_graph(report):
+    """Export only edges whose real locked endpoints identify one supplied component."""
+    inventory = report.get("dependencies", {})
+    indexed = {}
+    for index, component in enumerate(inventory.get("components", [])):
+        identity = (component["ecosystem"], component["name"], component["version"])
+        for source in component["sources"]:
+            indexed.setdefault((*identity, source), []).append("dependency-" + str(index))
+    result, omitted = {}, 0
+    for family, ecosystem in (("python_locks", "pypi"), ("cargo", "cargo")):
+        for graph in inventory.get(family, []):
+            ambiguous = set(graph.get("ambiguous_identities", []))
+            def endpoint(value):
+                name, separator, version = value.rpartition("@")
+                if not separator:
+                    return None
+                if ecosystem == "pypi":
+                    name = re.sub(r"[-_.]+", "-", name).lower()
+                if name + "@" + version in ambiguous:
+                    return None
+                candidates = indexed.get((ecosystem, name, version, graph["path"]), [])
+                return candidates[0] if len(candidates) == 1 else None
+            for edge in graph.get("edges", []):
+                source, target = endpoint(edge["source"]), endpoint(edge["target"])
+                if source is None or target is None:
+                    omitted += 1
+                    continue
+                result.setdefault(source, set()).add(target)
+    return [{"ref": source, "dependsOn": sorted(targets)} for source, targets in sorted(result.items())], omitted

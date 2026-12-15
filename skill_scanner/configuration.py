@@ -9,14 +9,16 @@ from .inventory import json_pairs
 from .execution_surfaces import environment_file
 from .git_settings import git_settings_file
 from .compose import compose_name
+from .agent_configs import agent_configuration
+from .devcontainers import devcontainer_file
 
 
 MCP_CONFIGS = {".mcp.json", "mcp.json", "mcp_config.json", "claude_desktop_config.json"}
 
 
 def is_sensitive_configuration(path):
-    return (PurePosixPath(path).name.casefold() in MCP_CONFIGS | {".npmrc", "pip.conf", "pip.ini", "pipfile", ".yarnrc.yml"}
-            or environment_file(path) or git_settings_file(path) or compose_name(path))
+    return (PurePosixPath(path).name.casefold() in MCP_CONFIGS | {".npmrc", "pip.conf", "pip.ini", "pipfile", ".yarnrc.yml", ".lfsconfig", "uv.toml", ".pre-commit-config.yaml", ".pre-commit-config.yml"}
+            or environment_file(path) or git_settings_file(path) or compose_name(path) or agent_configuration(path) or devcontainer_file(path))
 
 
 def inspect_configuration(bodies, add):

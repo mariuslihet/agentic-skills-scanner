@@ -225,6 +225,18 @@ Candidate wheels beneath identifiable sibling requirements directories are isola
 
 ## Development and verification
 
+Additional CPU-only capabilities inspect uv/Poetry dependency graphs and supplied artifacts, Go module/workspace checksums, agent lifecycle hooks and Codex MCP launches, pre-commit activation, Dev Container builds/features, and uv installer security settings. See [the additional offline capabilities and limits](docs/offline-scanner-extensions-2.md). Scans use real supplied files and do not install or execute their contents.
+
+Published Python sdists and Rust crate archives receive source identity and hash-binding checks. Git LFS pointer-only content produces an explicit coverage block. New CycloneDX exports retain unambiguous supplied lockfile edges. The optional `--require-go-artifacts` flag enforces supplied Go ZIP/module-content verification without running Go or resolving a build.
+
+```shell
+skill-scan --data ./data scan BUNDLE_DIRECTORY --rules-only --require-go-artifacts
+skill-scan --data ./data query-advisories --ecosystem go --package MODULE_PATH --version MODULE_VERSION
+skill-scan --data ./data export SCAN_UUID --format sbom --output ./scan-sbom.json
+```
+
+The advisory query uses explicitly imported local records. The strict Go gate checks supplied artifacts for declared module requirements; the report continues to distinguish these declarations from an independently verified runtime build list.
+
 New offline inspections cover packed npm artifact/SRI binding, Pipenv v6 manifest drift, PEP 751 local artifact hashes, modern Yarn dependency graphs and configuration, Cargo lock graphs and build scripts, local Actions execution references, Python GUI/plugin entrypoints, and standard-library shadowing. These features require no model or GPU. See [supported formats, policies, and limits](docs/offline-scanner-extensions.md).
 
 Require supplied npm artifacts with:

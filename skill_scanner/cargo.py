@@ -11,7 +11,7 @@ CARGO_BLOCKS = {"cargo-lock-invalid", "cargo-source-unresolved", "cargo-referenc
 
 
 def inspect_cargo_lock(bundle, path, add, finding):
-    result = {"path": path, "complete": True, "packages": 0, "edges": []}
+    result = {"path": path, "complete": True, "packages": 0, "edges": [], "artifact_pins": []}
 
     def report(rule, detail):
         result["complete"] = False
@@ -46,6 +46,7 @@ def inspect_cargo_lock(bundle, path, add, finding):
                         report("cargo-source-unresolved", "Cargo registry transport is not a statically inspectable HTTPS source.")
                     if not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", checksum):
                         raise ValueError
+                    result["artifact_pins"].append({"name": name, "version": version, "path": path, "checksum": checksum, "source": source})
                 elif source.startswith("git+"):
                     endpoint = urlsplit(source[4:])
                     if endpoint.scheme not in {"https", "ssh"} or not endpoint.hostname or not re.fullmatch(r"[0-9a-f]{40}", endpoint.fragment):
@@ -56,6 +57,11 @@ def inspect_cargo_lock(bundle, path, add, finding):
                 origin="cargo-lock" if source else "cargo-workspace")
             result["packages"] += 1
         work = 0
+        counts = {}
+        for name, version, source in identities:
+            key = name + "@" + version
+            counts[key] = counts.get(key, 0) + 1
+        result["ambiguous_identities"] = sorted(key for key, count in counts.items() if count > 1)
         for package in packages:
             dependencies = package.get("dependencies", [])
             if not isinstance(dependencies, list):

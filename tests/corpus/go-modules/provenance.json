@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/mark3labs/mcp-go",
+  "commit": "3268cdbdf814f2499c1630e57f9b7eb2ccf5033c",
+  "files": {
+    "LICENSE": "5e13dbbc1d120fc2a03cecde7c91424ae2d7de11b63d58ded2f4431e261ee50d",
+    "go.mod": "fb60b4958554c16fbd48af15454a595fce15e303b0799923686667baf8b3a861",
+    "go.sum": "0108d5385b6cfea68bf1ab7d87d870cfa64e3b847ee9b38283a6b2c8aa656075"
+  }
+}
